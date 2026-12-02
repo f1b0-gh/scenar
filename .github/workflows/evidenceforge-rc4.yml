@@ -1,0 +1,68 @@
+name: EvidenceForge rc4 candidate
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.11.17'
+      - name: Install the two locked projects in separate environments
+        run: |
+          test "$(git -C vendor/evidenceforge rev-parse HEAD)" = "$(jq -r .commit vendor/evidenceforge-source.json)"
+          uv sync --locked
+          uv sync --locked --project vendor/evidenceforge
+      - name: Verify the release identity and validate the branch-office network
+        env:
+          SCENAR_EVIDENCEFORGE: ${{ github.workspace }}/vendor/evidenceforge
+        run: |
+          .venv/bin/scenar backend inspect > "$RUNNER_TEMP/rc4-pin.json"
+          .venv/bin/scenar backend check --pin toolchains/evidenceforge-vendored.json
+          vendor/evidenceforge/.venv/bin/python tools/gen_ef_contracts.py > "$RUNNER_TEMP/ef_events_rc4.ncl"
+          cmp generated/ef_events_rc4.ncl "$RUNNER_TEMP/ef_events_rc4.ncl"
+          .venv/bin/scenar validate examples/attack-mixed.yaml \
+            --pin toolchains/evidenceforge-vendored.json --output "$RUNNER_TEMP/branch-office"
+      - name: Test Studio topology from the release checkout
+        working-directory: vendor/evidenceforge
+        run: |
+          uv sync --locked --extra studio --extra dev
+          .venv/bin/python -m pytest -q tests/unit/test_studio_topology.py
+      - name: Import the Scenar scenario and inspect its Studio network diagram data
+        env:
+          SCENAR_BRANCH_SCENARIO: ${{ runner.temp }}/branch-office/private/scenario.json
+        run: vendor/evidenceforge/.venv/bin/python -m pytest -q tools/test_rc4_studio.py
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.1'
+          cache: npm
+          cache-dependency-path: vendor/evidenceforge/desktop-ui/package-lock.json
+      - name: Test the Studio diagram renderer, coverage and search
+        working-directory: vendor/evidenceforge/desktop-ui
+        run: |
+          npm ci
+          npm test -- --testTimeout=180000 --hookTimeout=180000 \
+            tests/NetworkDiagram.test.tsx tests/NetworkCoverage.test.tsx tests/networkSearch.test.ts
+      - name: Generate and audit both LSASS cases
+        env:
+          SCENAR_EVIDENCEFORGE: ${{ github.workspace }}/vendor/evidenceforge
+        run: |
+          .venv/bin/scenar dataset prepare examples/dataset-lsass.yaml \
+            --pin toolchains/evidenceforge-vendored.json --output "$RUNNER_TEMP/lsass"
+          .venv/bin/scenar dataset run "$RUNNER_TEMP/lsass"
+          .venv/bin/scenar verify "$RUNNER_TEMP/lsass"
+          .venv/bin/scenar export-public "$RUNNER_TEMP/lsass" --output "$RUNNER_TEMP/public"
+      - name: Retain the inspected identity and dataset result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidenceforge-rc4-qualification
+          path: |
+            ${{ runner.temp }}/rc4-pin.json
+            ${{ runner.temp }}/lsass/reports/dataset.json

@@ -1,0 +1,4 @@
+[submodule "vendor/evidenceforge"]
+	path = vendor/evidenceforge
+	url = https://github.com/Cisco-Talos/EvidenceForge.git
+	shallow = true

@@ -1,0 +1,63 @@
+# EvidenceForge source and qualification
+
+Scenar pins the official Cisco Talos EvidenceForge v3.0.0rc4 release as the
+`vendor/evidenceforge/` Git submodule. The standalone generator, Studio source, published
+examples, upstream tests, license and lockfiles come from commit
+`d832d2b0a2a1d5109b7339fed70bad0a5076fa5c`. Studio desktop installers are
+available separately. [Upstream release](https://github.com/Cisco-Talos/EvidenceForge/releases/tag/v3.0.0rc4)
+
+All 4,224 regular files were checked byte-for-byte against the tagged Git archive.
+The import is unmodified. The source and wheel distributions of Scenar exclude
+the vendor directory. The [import record](evidenceforge-source.json) identifies
+the Git tree and archive checksum. The [Scenar pin](../toolchains/evidenceforge-vendored.json)
+identifies package version 3.0.0rc4, behavior revision 586, generator source,
+packaged examples and dependency lock. Its Git revision field is null so the
+same pin works with the exported directory and an upstream checkout.
+
+## Run the paired LSASS qualification
+
+From the Scenar source checkout, use a fresh scratch directory for the two
+environments and generated records. The test verifies backend acceptance, a
+native audit of process and session linkage, bundle integrity and public export.
+
+```sh
+git submodule update --init vendor/evidenceforge
+uv sync --locked
+scratch=$(mktemp -d)
+export SCENAR_EVIDENCEFORGE="$PWD/vendor/evidenceforge"
+export UV_PROJECT_ENVIRONMENT="$scratch/backend-env"
+export EFORGE_SPOOL_DIR="$scratch/spool"
+mkdir -m 700 "$EFORGE_SPOOL_DIR"
+uv sync --locked --project "$SCENAR_EVIDENCEFORGE"
+.venv/bin/scenar backend check --backend "$SCENAR_EVIDENCEFORGE" \
+  --pin toolchains/evidenceforge-vendored.json
+.venv/bin/scenar dataset prepare examples/dataset-lsass.yaml --output "$scratch/dataset" \
+  --backend "$SCENAR_EVIDENCEFORGE" --pin toolchains/evidenceforge-vendored.json
+.venv/bin/scenar dataset run "$scratch/dataset" --backend "$SCENAR_EVIDENCEFORGE"
+.venv/bin/scenar verify "$scratch/dataset"
+.venv/bin/scenar export-public "$scratch/dataset" --output "$scratch/public"
+```
+
+Both fixed-seed cases passed backend acceptance and native audit. The public
+export contained 52 Sysmon process-access records, including 16 targeting
+LSASS. All four investigation scenarios validated and then failed during RDP
+teardown in rc4. The active generation pin is still 2.1.2. See the
+[qualification record](qualification.json) and the
+[Studio visualizer guide](../docs/evidenceforge-sync.md#studio-network-visualizer-in-v300rc4).
+
+## Refreshing the source
+
+1. Resolve the requested upstream release tag to its full commit. For a fork
+   release, also record the fork URL and its exact commit. Export with
+   `git archive COMMIT` and compare every extracted file and its contents with
+   the archive before updating the submodule to that commit.
+2. Run `scenar backend inspect` on the exported tree, check the candidate pin
+   against both the export and the checkout, and record the Git tree and
+   checksums in the import record.
+3. Validate the branch-office example, run the LSASS pair, and compare the old
+   and new backends with the [native compatibility matrix](../docs/evidenceforge-sync.md#compare-backends).
+   Retain failed cases. Review schema and behavior changes before updating the
+   active and packaged pins together. Frozen datasets retain their recorded pins.
+4. Regenerate the Nickel event contracts if the authored schema changed.
+   Run the Scenar suite and Studio topology and renderer tests against the
+   tagged source. Keep detailed logs in the gitignored `.local/` directory.

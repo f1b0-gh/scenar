@@ -1,9 +1,26 @@
 import json
+from pathlib import Path
 
 import pytest
+import yaml
 
 from scenar.authoring import build
 from scenar.io import write_json
+
+
+def test_branch_office_build_preserves_authored_network(tmp_path):
+    source = Path(__file__).resolve().parents[1] / "examples/attack-mixed.yaml"
+    authored = yaml.safe_load(source.read_text())["evidenceforge"]["environment"]["network"]
+    scenario = json.loads(build(source, tmp_path / "branch-office").read_bytes())
+
+    assert scenario["environment"]["network"] == authored
+    firewall = next(sensor for sensor in authored["sensors"] if sensor["hostname"] == "FW-BO-EDGE")
+    assert {
+        "type": "static",
+        "src": "dmz",
+        "real_ip": "10.44.30.10",
+        "mapped_ip": "45.83.220.5",
+    } in firewall["nat_rules"]
 
 
 def document():

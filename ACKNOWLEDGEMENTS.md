@@ -16,9 +16,9 @@ are retained in [the extraction inventory](docs/extraction-provenance.json).
 
 The [retained MIT notice](src/scenar/EVIDENCEFORGE-LICENSE.txt) credits Cisco
 Systems, Inc. and its affiliates. The notice is shipped inside the Python package.
-[Backend provenance](docs/evidenceforge-sync.md) distinguishes the inspected
-snapshot from a verified upstream release; identical version numbers do not
-establish source equivalence.
+The separately vendored generator and Studio source come from Cisco Talos's
+v3.0.0rc4 release. Its upstream license and release identity are retained in
+the source checkout. [Vendor provenance](vendor/README.md)
 
 ## MITRE ATT&CK
 

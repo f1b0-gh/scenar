@@ -1,0 +1,16 @@
+{
+  "schema": "scenar/vendor-source/v1",
+  "name": "EvidenceForge",
+  "upstream_repository": "https://github.com/Cisco-Talos/EvidenceForge",
+  "commit": "d832d2b0a2a1d5109b7339fed70bad0a5076fa5c",
+  "tree": "1974eb48f4e3b1d47cc2d779d974e054d6255f7a",
+  "archive_sha256": "4f0209a3ff9fd58dbd8f60ae0319fadeb13ca8a737e855b8059eea72bd650900",
+  "verified_archive_files": 4224,
+  "source_sha256": "5a5e5c9d77f01214a8c58a7a3fcd32b27819719b3e5b6b92e3454b77f6ecfd99",
+  "dependency_lock_sha256": "1a6c4d8db3112850fabb36df8a85bd88f748b88657ef530c86125b41c86f70dd",
+  "pin": "toolchains/evidenceforge-vendored.json",
+  "license": "vendor/evidenceforge/LICENSE",
+  "local_patches": [],
+  "active_default": false,
+  "tag": "v3.0.0rc4"
+}

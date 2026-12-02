@@ -1,0 +1,16 @@
+# Small paired corpus for process-access normalization, not a detector verdict.
+schema: scenar/dataset/v1
+families: [credential_access]
+variants: [benign, malicious]
+sizes: [small]
+seeds: [9501]
+start: '2024-05-27T12:00:00Z'
+duration_minutes: 30
+routine_cycles: 1
+background:
+  profile: quiet
+  intensity: low
+visibility:
+  - mode: complete
+# Allow a full validation, generation or evaluation stage on a shared runner.
+stage_timeout_seconds: 1800

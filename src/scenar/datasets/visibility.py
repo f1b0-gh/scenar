@@ -2,8 +2,8 @@
 
 ``complete`` preserves the authored collection policy. ``delayed`` requests source
 batching, an approximation of delivery delay, never a guaranteed fixed per-record
-delay or a manufactured availability timestamp. The format/platform mapping below
-matches the pinned backend's source catalog and deployment compiler (revision 162).
+delay or a manufactured availability timestamp. The mapping below covers the
+Windows, Linux and network sources used by Scenar with backend revisions 162 and 586.
 """
 
 import re

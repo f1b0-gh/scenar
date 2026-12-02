@@ -39,7 +39,7 @@ def check_spool_ancestry(
     uid: int,
     stat_path: Callable = Path.lstat,
 ) -> ReadinessCheck:
-    """Mirror revision 162 POSIX ownership checks without creating or changing paths."""
+    """Inspect existing POSIX spool ancestors for ownership and safe write permissions."""
     current = Path(os.path.abspath(path))
     while True:
         info = stat_path(current)
@@ -140,7 +140,7 @@ def preflight(
     spool = _existing_parent(
         Path(os.environ.get("EFORGE_SPOOL_DIR", tempfile.gettempdir())).expanduser()
     )
-    if os.name == "posix" and pin.behavior_revision == 162:
+    if os.name == "posix" and pin.behavior_revision in {162, 586}:
         try:
             checks.append(check_spool_ancestry(spool, uid=os.geteuid()))
         except OSError as exc:

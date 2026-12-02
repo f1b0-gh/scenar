@@ -1,9 +1,11 @@
 import importlib
 import json
+import os
 from pathlib import Path
 
 import pytest
 
+from scenar.backend import inspect_backend
 from scenar.generation import generate_scenario
 from scenar.io import files
 from tests.test_generation import generation_backend, setup_generation
@@ -67,8 +69,29 @@ def test_preflight_reports_identity_failure_and_does_not_write_output(tmp_path):
     assert not out.exists()
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX spool permissions")
+@pytest.mark.parametrize("revision, expected", [(162, "failed"), (586, "failed"), (587, "unknown")])
+def test_preflight_checks_spool_permissions_for_known_revisions(
+    tmp_path, monkeypatch, revision, expected
+):
+    _, out, options = setup_generation(tmp_path)
+    backend = options["backend"]
+    (backend / "src/evidenceforge/config/generation_behavior.yaml").write_text(
+        f"current_revision: {revision}\n"
+    )
+    spool = tmp_path / "shared-spool"
+    spool.mkdir()
+    spool.chmod(0o777)
+    monkeypatch.setenv("EFORGE_SPOOL_DIR", str(spool / "uncreated"))
+    report = api().preflight(backend, inspect_backend(backend), out)
+    check = next(c for c in report.checks if c.name == "spool_ancestry")
+    assert check.status == expected
+    if expected == "failed":
+        assert "sticky" in check.detail
+    assert not (spool / "uncreated").exists()
+
+
 def test_spool_ancestry_reports_untrusted_owner_and_unsafe_write_modes(tmp_path):
-    import os
     from types import SimpleNamespace
 
     def metadata(path):
@@ -85,7 +108,6 @@ def test_spool_ancestry_reports_untrusted_owner_and_unsafe_write_modes(tmp_path)
 
 
 def test_spool_ancestry_allows_sticky_root_and_private_owned_path(tmp_path):
-    import os
     from types import SimpleNamespace
 
     def metadata(path):

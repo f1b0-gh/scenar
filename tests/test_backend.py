@@ -1,3 +1,4 @@
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,43 @@ def test_snapshot_is_not_misrepresented_as_verified_upstream(tmp_path):
     assert identity.upstream_verified is False
     assert identity.behavior_revision == 162
     assert len(identity.source_sha256) == 64
+
+
+def test_pin_covers_examples_shipped_in_the_backend_wheel(tmp_path):
+    root = checkout(tmp_path)
+    with (root / "pyproject.toml").open("a") as project:
+        project.write(
+            "\n[tool.hatch.build.targets.wheel.force-include]\n"
+            'examples = "evidenceforge/_data/examples"\n'
+        )
+    (root / "examples").mkdir()
+    example = root / "examples/scenario.yaml"
+    example.write_text("name: branch office\n")
+    pin = inspect_backend(root)
+    example.write_text("name: another network\n")
+    with pytest.raises(ValueError, match="source_sha256"):
+        check_backend(root, pin)
+
+
+def test_vendored_archive_does_not_inherit_the_parent_repository_revision(tmp_path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(tmp_path),
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=t@example.org",
+            "commit",
+            "-qm",
+            "Scenar checkout",
+            "--allow-empty",
+        ],
+        check=True,
+    )
+    assert inspect_backend(checkout(tmp_path / "vendor/evidenceforge")).revision is None
 
 
 def test_missing_lock_is_not_an_unknown_success(tmp_path):

@@ -36,16 +36,26 @@ def inspect_backend(checkout: Path) -> BackendIdentity:
     commands = checkout / "commands/eforge"
     if commands.exists():
         source.update({"commands/" + k: v for k, v in files(commands).items()})
-    revision = subprocess.run(
-        ["git", "-C", str(checkout), "rev-parse", "HEAD"], capture_output=True, text=True
-    )
+    manifest = tomllib.loads((checkout / "pyproject.toml").read_text())
+    hatch = manifest.get("tool", {}).get("hatch", {})
+    wheel = hatch.get("build", {}).get("targets", {}).get("wheel", {})
+    if "examples" in wheel.get("force-include", {}):
+        examples = checkout / "examples"
+        if not examples.is_dir():
+            raise ValueError("Backend is missing its packaged examples")
+        source.update({"@examples/" + k: v for k, v in files(examples).items()})
+    revision = None
+    if (checkout / ".git").exists():
+        commit = subprocess.run(
+            ["git", "-C", str(checkout), "rev-parse", "HEAD"], capture_output=True, text=True
+        )
+        if commit.returncode == 0:
+            revision = commit.stdout.strip()
     behavior = checkout / "src/evidenceforge/config/generation_behavior.yaml"
     return BackendIdentity(
-        revision=revision.stdout.strip() if revision.returncode == 0 else None,
+        revision=revision,
         source_sha256=hashlib.sha256(canonical(source)).hexdigest(),
-        package_version=tomllib.loads((checkout / "pyproject.toml").read_text())["project"][
-            "version"
-        ],
+        package_version=manifest["project"]["version"],
         behavior_revision=yaml.safe_load(behavior.read_text())["current_revision"]
         if behavior.exists()
         else None,

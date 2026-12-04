@@ -39,11 +39,13 @@ uv sync --locked --project "$SCENAR_EVIDENCEFORGE"
 ```
 
 Both fixed-seed LSASS cases passed backend acceptance and native audit.
-The verified bundle contained 184 files. Its 16-file public export included
+The development workspace verified 184 files in its LSASS bundle. Its 16-file public export included
 38 Sysmon process-access events, 14 targeting LSASS. In the investigation
 pack, all four fixed scenarios validated and then failed in the generator
 with exit 21 during RDP teardown. A direct `eforge generate` run reproduced
-the error outside Scenar. The default generation pin remains 2.1.2. See the
+the error outside Scenar. The development workspace also verified its
+352-file RDP diagnostic bundle. Those retained manifests include the
+development workspace's maturity field. The default generation pin remains 2.1.2. See the
 [qualification record](qualification.json) and the
 [Studio visualizer guide](../docs/evidenceforge-sync.md#studio-network-visualizer-in-v300).
 

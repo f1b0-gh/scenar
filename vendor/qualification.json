@@ -103,6 +103,8 @@
     },
     "diagnostic_bundle_verified_files": 352,
     "native_audit": "not reached",
-    "quality_evaluation": "not reached"
-  }
+    "quality_evaluation": "not reached",
+    "diagnostic_bundle_producer": "Scenar development workspace; includes the development maturity field"
+  },
+  "retained_lsass_bundle_producer": "Scenar development workspace; includes the development maturity field"
 }

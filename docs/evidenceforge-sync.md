@@ -5,7 +5,7 @@ Scenar uses an external EvidenceForge checkout. Set its location with
 patch the backend.
 
 Run `git submodule update --init vendor/evidenceforge` to check out the
-official v3.0.0rc4 release at the commit pinned by Scenar. The vendor guide
+official v3.0.0 release at the commit pinned by Scenar. The vendor guide
 records the release identity and the commands for running the paired LSASS
 qualification in an isolated environment. [Source provenance and setup](../vendor/README.md)
 
@@ -30,13 +30,11 @@ This is an inspected source snapshot, not a verified pristine upstream revision.
 An arbitrary checkout with the same package version is not sufficient. The exact
 digests in the pin are authoritative.
 
-The rc4 candidate passed both LSASS cases. In the investigation matrix it
-validated all four scenarios, then exited 21 during generation while closing
-an RDP session in each one. The failure affected both `benign_only` and
-`independent_shared_parent` with seeds 9501 and 9502. Scenar keeps revision 162
-as its default. To generate against rc4, select the vendored checkout and
-`toolchains/evidenceforge-vendored.json` explicitly when preparing the run.
-The [qualification record](../vendor/qualification.json) covers the tested cases.
+The vendored 3.0.0 release has behavior revision 638. In the investigation
+pack, the generator can exit 21 when closing the target RDP logon session
+while child processes are active. This reproduces the failure seen on rc4.
+Use `--pin toolchains/evidenceforge-vendored.json` during preparation to
+select 3.0.0 explicitly. [Release qualification](../vendor/qualification.json)
 
 `inspect_backend` hashes `src/evidenceforge`, the command implementation,
 `pyproject.toml`, `uv.lock` and any `examples/` tree included by the backend
@@ -60,12 +58,12 @@ See [preflight and runtime measurements](data-generation.md#preflight-and-measur
 for the supported checks. Successful preflight establishes prerequisites, not
 generation success.
 
-## Studio network visualizer in v3.0.0rc4
+## Studio network visualizer in v3.0.0
 
 EvidenceForge Studio can display the network defined by a scenario or an
-organization pack. The upstream release candidate is commit
-`d832d2b0a2a1d5109b7339fed70bad0a5076fa5c`. Download the Studio installer for
-your platform and verify it against the companion SHA-256 file. [Upstream release and installers](https://github.com/Cisco-Talos/EvidenceForge/releases/tag/v3.0.0rc4)
+organization pack. The upstream release is commit
+`f91a368d63f980f6d4e71e49f692ea2392b2cf77`. Download the Studio installer for
+your platform and verify it against the companion SHA-256 file. [Upstream release and installers](https://github.com/Cisco-Talos/EvidenceForge/releases/tag/v3.0.0)
 
 Build the branch-office example in a fresh directory. Studio's file picker
 accepts YAML. The authored JSON is valid YAML, so a private copy with a
@@ -78,7 +76,7 @@ cp runs/branch-network/private/scenario.json runs/branch-network/private/branch-
 
 1. In **Scenarios → New scenario**, open the arrow beside **Create scenario** and select **Import scenario**. Choose `private/branch-office.yaml`, give the scenario a name, select **Import scenario** to review it, then **Confirm import**.
 2. Open **Visualize**. The map should show the `workstations`, `servers` and `dmz` segments. Search for `FW-BO-EDGE` and select the firewall. Its static NAT rule maps the DMZ web server `WEB-BO-01` from `10.44.30.10` to `45.83.220.5`.
-3. Use **More export options → Save image as PNG…** in the diagram toolbar. Open the image and check that it includes the selected device at the current zoom. The same menu offers **Copy image to clipboard**. [Tagged Studio guide](https://github.com/Cisco-Talos/EvidenceForge/blob/d832d2b0a2a1d5109b7339fed70bad0a5076fa5c/docs/studio.md#import-scenarios-packs-and-bundles)
+3. Use **More export options → Save image as PNG…** in the diagram toolbar. Open the image and check that it includes the selected device at the current zoom. The same menu offers **Copy image to clipboard**. [Tagged Studio guide](https://github.com/Cisco-Talos/EvidenceForge/blob/f91a368d63f980f6d4e71e49f692ea2392b2cf77/docs/studio.md#import-scenarios-packs-and-bundles)
 
 The manually dispatched workflow checks the exact release checkout against
 `toolchains/evidenceforge-vendored.json` and validates the branch-office
@@ -86,8 +84,8 @@ scenario. It exercises Studio's import and environment APIs with that scenario
 and checks the diagram data for its segments, web server and firewall rule.
 It also runs the tagged topology, diagram renderer, coverage and search tests
 from the upstream Python and npm lockfiles, using Node.js 24.22.1 for the
-renderer. The dataset steps generate and audit both LSASS cases, verify the
-bundle and run the public export. [Release workflow](../.github/workflows/evidenceforge-rc4.yml)
+renderer. The dataset steps check preflight, generate and audit both LSASS
+cases, verify the bundle and run the public export. [Release workflow](../.github/workflows/evidenceforge-vendored.yml)
 
 ## Compare backends
 
@@ -97,6 +95,18 @@ scenar backend compare /path/to/candidate --backend /path/to/active
 scenar backend compare /path/to/candidate --backend /path/to/active \
   --matrix-output checks/candidate-01
 scenar backend schema --backend /path/to/candidate > checks/candidate-schema.json
+```
+
+To reproduce the four release cases without an active checkout, run the same
+families and seeds against the vendored backend. `scenar run` writes a report
+even when generation fails.
+
+```sh
+export SCENAR_EVIDENCEFORGE="$PWD/vendor/evidenceforge"
+uv run --locked scenar prepare investigation-episodes --output checks/v3-investigation \
+  --pin toolchains/evidenceforge-vendored.json \
+  --family benign_only --family independent_shared_parent
+uv run --locked scenar run checks/v3-investigation
 ```
 
 The compatibility matrix runs two seeds each of `benign_only` and
@@ -114,8 +124,8 @@ synchronization or pin update runs in the background.
 ## Nickel contracts
 
 `generated/ef_events.ncl` supplies the default authoring contracts.
-`generated/ef_events_rc4.ncl` exposes the candidate's `EventSpec` contract
-and event type list for Nickel authors targeting rc4. Nickel checks
+`generated/ef_events_v3.ncl` exposes the 3.0.0 `EventSpec` contract
+and event type list for Nickel authors targeting 3.0.0. Nickel checks
 supported scalar/event shapes. Nullable unions, nested references and unsupported
 schema forms use `Dyn`; backend validation remains authoritative. These contracts
 are not a complete EvidenceForge validator.

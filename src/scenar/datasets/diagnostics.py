@@ -140,7 +140,7 @@ def preflight(
     spool = _existing_parent(
         Path(os.environ.get("EFORGE_SPOOL_DIR", tempfile.gettempdir())).expanduser()
     )
-    if os.name == "posix" and pin.behavior_revision in {162, 586}:
+    if os.name == "posix" and pin.behavior_revision in {162, 586, 638}:
         try:
             checks.append(check_spool_ancestry(spool, uid=os.geteuid()))
         except OSError as exc:

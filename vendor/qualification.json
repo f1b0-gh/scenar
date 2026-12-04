@@ -11,7 +11,7 @@
   "qualified": 2,
   "backend_acceptance": true,
   "native_audit": true,
-  "bundle_verified_files": 184,
+  "bundle_verified_files": 182,
   "public_export_files": 16,
   "sysmon_event_counts": {
     "1": 66,
@@ -106,5 +106,13 @@
     "quality_evaluation": "not reached",
     "diagnostic_bundle_producer": "Scenar development workspace; includes the development maturity field"
   },
-  "retained_lsass_bundle_producer": "Scenar development workspace; includes the development maturity field"
+  "retained_lsass_bundle_producer": "Scenar development workspace; includes the development maturity field",
+  "development_workspace_lsass_verified_files": 184,
+  "release_checkout_lsass": {
+    "scenar_revision": "1c2e2f83cd7dd771da69f03c32206c3c1367acd2",
+    "verified_bundle_id": "fd9cdeac914e407b8b82014e60beeb4e",
+    "bundle_manifest_sha256": "074b1be5d7c852b20212517c5e0e7205f15364eec590566cf62e978ea086b19d",
+    "qualified": 2,
+    "public_export_files": 16
+  }
 }

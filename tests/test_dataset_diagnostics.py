@@ -70,7 +70,9 @@ def test_preflight_reports_identity_failure_and_does_not_write_output(tmp_path):
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX spool permissions")
-@pytest.mark.parametrize("revision, expected", [(162, "failed"), (586, "failed"), (587, "unknown")])
+@pytest.mark.parametrize(
+    "revision, expected", [(162, "failed"), (586, "failed"), (587, "unknown"), (638, "failed")]
+)
 def test_preflight_checks_spool_permissions_for_known_revisions(
     tmp_path, monkeypatch, revision, expected
 ):

@@ -1,16 +1,16 @@
 # EvidenceForge source and qualification
 
-Scenar pins the official Cisco Talos EvidenceForge v3.0.0rc4 release as the
+Scenar pins the official Cisco Talos EvidenceForge v3.0.0 release as the
 `vendor/evidenceforge/` Git submodule. The standalone generator, Studio source, published
 examples, upstream tests, license and lockfiles come from commit
-`d832d2b0a2a1d5109b7339fed70bad0a5076fa5c`. Studio desktop installers are
-available separately. [Upstream release](https://github.com/Cisco-Talos/EvidenceForge/releases/tag/v3.0.0rc4)
+`f91a368d63f980f6d4e71e49f692ea2392b2cf77`. Studio desktop installers are
+available separately. [Upstream release](https://github.com/Cisco-Talos/EvidenceForge/releases/tag/v3.0.0)
 
-All 4,224 regular files were checked byte-for-byte against the tagged Git archive.
+All 4,882 regular files were checked byte-for-byte against the tagged Git archive.
 The import is unmodified. The source and wheel distributions of Scenar exclude
 the vendor directory. The [import record](evidenceforge-source.json) identifies
 the Git tree and archive checksum. The [Scenar pin](../toolchains/evidenceforge-vendored.json)
-identifies package version 3.0.0rc4, behavior revision 586, generator source,
+identifies package version 3.0.0, behavior revision 638, generator source,
 packaged examples and dependency lock. Its Git revision field is null so the
 same pin works with the exported directory and an upstream checkout.
 
@@ -38,12 +38,16 @@ uv sync --locked --project "$SCENAR_EVIDENCEFORGE"
 .venv/bin/scenar export-public "$scratch/dataset" --output "$scratch/public"
 ```
 
-Both fixed-seed cases passed backend acceptance and native audit. The public
-export contained 52 Sysmon process-access records, including 16 targeting
-LSASS. All four investigation scenarios validated and then failed during RDP
-teardown in rc4. The active generation pin is still 2.1.2. See the
+Both fixed-seed LSASS cases passed backend acceptance and native audit.
+The release checkout verified 182 files in its LSASS bundle. Its 16-file public export included
+38 Sysmon process-access events, 14 targeting LSASS. In the investigation
+pack, all four fixed scenarios validated and then failed in the generator
+with exit 21 during RDP teardown. A direct `eforge generate` run reproduced
+the error outside Scenar. The development workspace verified 184 files in its
+LSASS bundle and 352 files in its RDP diagnostic bundle. Those retained manifests include the
+development workspace's maturity field. The default generation pin remains 2.1.2. See the
 [qualification record](qualification.json) and the
-[Studio visualizer guide](../docs/evidenceforge-sync.md#studio-network-visualizer-in-v300rc4).
+[Studio visualizer guide](../docs/evidenceforge-sync.md#studio-network-visualizer-in-v300).
 
 ## Refreshing the source
 

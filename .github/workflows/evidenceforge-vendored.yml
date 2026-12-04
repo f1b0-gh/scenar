@@ -1,4 +1,4 @@
-name: EvidenceForge rc4 candidate
+name: Vendored EvidenceForge qualification
 on: workflow_dispatch
 permissions:
   contents: read
@@ -23,10 +23,10 @@ jobs:
         env:
           SCENAR_EVIDENCEFORGE: ${{ github.workspace }}/vendor/evidenceforge
         run: |
-          .venv/bin/scenar backend inspect > "$RUNNER_TEMP/rc4-pin.json"
+          .venv/bin/scenar backend inspect > "$RUNNER_TEMP/vendored-pin.json"
           .venv/bin/scenar backend check --pin toolchains/evidenceforge-vendored.json
-          vendor/evidenceforge/.venv/bin/python tools/gen_ef_contracts.py > "$RUNNER_TEMP/ef_events_rc4.ncl"
-          cmp generated/ef_events_rc4.ncl "$RUNNER_TEMP/ef_events_rc4.ncl"
+          vendor/evidenceforge/.venv/bin/python tools/gen_ef_contracts.py > "$RUNNER_TEMP/ef_events_v3.ncl"
+          cmp generated/ef_events_v3.ncl "$RUNNER_TEMP/ef_events_v3.ncl"
           .venv/bin/scenar validate examples/attack-mixed.yaml \
             --pin toolchains/evidenceforge-vendored.json --output "$RUNNER_TEMP/branch-office"
       - name: Test Studio topology from the release checkout
@@ -37,7 +37,7 @@ jobs:
       - name: Import the Scenar scenario and inspect its Studio network diagram data
         env:
           SCENAR_BRANCH_SCENARIO: ${{ runner.temp }}/branch-office/private/scenario.json
-        run: vendor/evidenceforge/.venv/bin/python -m pytest -q tools/test_rc4_studio.py
+        run: vendor/evidenceforge/.venv/bin/python -m pytest -q tools/test_vendored_studio.py
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24.22.1'
@@ -55,6 +55,7 @@ jobs:
         run: |
           .venv/bin/scenar dataset prepare examples/dataset-lsass.yaml \
             --pin toolchains/evidenceforge-vendored.json --output "$RUNNER_TEMP/lsass"
+          .venv/bin/scenar dataset preflight "$RUNNER_TEMP/lsass"
           .venv/bin/scenar dataset run "$RUNNER_TEMP/lsass"
           .venv/bin/scenar verify "$RUNNER_TEMP/lsass"
           .venv/bin/scenar export-public "$RUNNER_TEMP/lsass" --output "$RUNNER_TEMP/public"
@@ -62,7 +63,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: evidenceforge-rc4-qualification
+          name: evidenceforge-vendored-qualification
           path: |
-            ${{ runner.temp }}/rc4-pin.json
+            ${{ runner.temp }}/vendored-pin.json
             ${{ runner.temp }}/lsass/reports/dataset.json

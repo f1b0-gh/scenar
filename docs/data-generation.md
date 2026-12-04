@@ -286,7 +286,7 @@ Preflight is read-only: selected backend pin, uv availability, the backend's
 existing `.venv` interpreter/import, supported spool ancestry checks and writable
 output/free space. It reports unknown checks explicitly and returns nonzero unless
 all checks pass. It does not install the backend environment, alter permissions or
-predict generation success. For EvidenceForge behavior revisions 162 and 586 on
+predict generation success. For EvidenceForge behavior revisions 162, 586 and 638 on
 POSIX, existing spool ancestors must be directories owned by root or the
 effective user. Group- or world-writable ancestors require the sticky bit.
 Other revisions and platforms report unknown spool readiness. Set

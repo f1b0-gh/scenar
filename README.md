@@ -1,11 +1,8 @@
 # Scenar
 
-Scenar builds reproducible synthetic security datasets
-
-Author scenarios, generate telemetry with EvidenceForge, audit emitted evidence,
-and publish verified datasets. Scenar keeps private ground truth separate from
-public observations and records the configuration, seeds and source identities
-needed to inspect or reproduce a run.
+Scenar turns scenarios into reproducible synthetic security datasets. It runs
+EvidenceForge, audits the events and exports observations separately from
+private ground truth. These instructions describe the [source distribution on main](https://github.com/f1b0-gh/scenar/tree/main).
 
 - **Controlled datasets:** reusable families, benign/malicious controls, routine
   activity, environment sizes and configurable telemetry visibility.

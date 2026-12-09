@@ -50,7 +50,7 @@ any skipped integrations and unresolved limitations in the change description.
 
 ## Documentation
 
-Keep the README and `docs/` limited to current interfaces, behavior and procedures.
+Review the README, guides and packaged examples in English against the version being distributed. For the source-only CLI, use the commands and fixtures on `main`. Keep release notes and local work out of the installation guide.
 Use the [documentation index](docs/README.md) as the entry point. Store work plans,
 superseded versions, proposals and local execution notes in gitignored `.local/`.
 Do not link published documentation to that private working directory. License

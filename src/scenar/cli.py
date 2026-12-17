@@ -39,6 +39,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=__version__)
     commands = p.add_subparsers(dest="command", required=True)
     attack_cli.add_parser(commands)
+    from .cloud import cli as cloud_cli
+
+    cloud_cli.add_parser(commands)
     from .datasets import cli as dataset_cli
 
     dataset_cli.add_parser(commands)
@@ -138,6 +141,10 @@ def parser() -> argparse.ArgumentParser:
 
 
 def dispatch(args) -> int:
+    if args.command == "cloud":
+        from .cloud.cli import dispatch as dispatch_cloud
+
+        return dispatch_cloud(args)
     if args.command == "dataset":
         from .datasets.cli import dispatch as dispatch_dataset
 

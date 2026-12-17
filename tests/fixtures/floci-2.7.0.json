@@ -1,0 +1,160 @@
+{
+  "protocol": {
+    "seed": 17,
+    "schema_id": "scenar/cloud/aws-sts/v1",
+    "floci_version": "2.7.0",
+    "floci_sha256": "ce417f693d03c28efb4f12048c3e60d48c14816d413e36a245c6e44624d8ecc1",
+    "api_request_ids": [
+      "9444b39b-bf5a-4e87-81b4-c78e1dc242ae",
+      "36905736-78b5-474b-a34c-f67ae2d383ee",
+      "0fd23a98-568b-4436-a534-2bc32bd6870b",
+      "bebfd5e1-6e0b-4e95-b354-48fa5226dba2",
+      "c1dfbfcd-fb70-4140-a035-3a7dc964d865",
+      "f94b26ea-bb52-4498-9b8a-bdf23814c8b4",
+      "105b0357-c818-42ea-9d51-386071667c32"
+    ],
+    "stored_keys": [
+      "other/1429590ea0c7beeec5df5f90",
+      "selected/80333f7ca9861b0fd8c1ab28",
+      "selected/fafabca887edb3a14e1b4446"
+    ],
+    "expected": "session_persists_until_iam_deny"
+  },
+  "events": [
+    {
+      "awsRegion": "us-east-1",
+      "eventCategory": "Management",
+      "eventID": "ec4737f5-4698-44c4-8005-f8aade966a0f",
+      "eventName": "CreateRole",
+      "eventSource": "iam.amazonaws.com",
+      "eventTime": "2026-12-17T14:05:52Z",
+      "recipientAccountId": "000000000000",
+      "requestID": "9444b39b-bf5a-4e87-81b4-c78e1dc242ae",
+      "requestParameters": {
+        "roleName": "scenar-db5cef97d237c8ded86ff613"
+      },
+      "userIdentity": {
+        "accountId": "000000000000",
+        "arn": "arn:aws:iam::000000000000:root",
+        "type": "Root"
+      }
+    },
+    {
+      "awsRegion": "us-east-1",
+      "eventCategory": "Management",
+      "eventID": "0d4a4da3-eff5-45ca-b628-47370347c9ff",
+      "eventName": "PutRolePolicy",
+      "eventSource": "iam.amazonaws.com",
+      "eventTime": "2026-12-17T14:05:52Z",
+      "recipientAccountId": "000000000000",
+      "requestID": "36905736-78b5-474b-a34c-f67ae2d383ee",
+      "requestParameters": {
+        "policyDocument": "{\"Statement\":[{\"Action\":\"s3:PutObject\",\"Effect\":\"Allow\",\"Resource\":\"arn:aws:s3:::scenar-634e96ed2100396bf6477d91/*\"}],\"Version\":\"2012-10-17\"}",
+        "policyName": "writer",
+        "roleName": "scenar-db5cef97d237c8ded86ff613"
+      },
+      "userIdentity": {
+        "accountId": "000000000000",
+        "arn": "arn:aws:iam::000000000000:root",
+        "type": "Root"
+      }
+    },
+    {
+      "awsRegion": "us-east-1",
+      "eventCategory": "Management",
+      "eventID": "0e6513e3-65e5-439f-8a09-5f872e71c34d",
+      "eventName": "AssumeRole",
+      "eventSource": "sts.amazonaws.com",
+      "eventTime": "2026-12-17T14:05:52Z",
+      "recipientAccountId": "000000000000",
+      "requestID": "0fd23a98-568b-4436-a534-2bc32bd6870b",
+      "requestParameters": {
+        "roleArn": "arn:aws:iam::000000000000:role/scenar-db5cef97d237c8ded86ff613",
+        "roleSessionName": "scenar-session"
+      },
+      "userIdentity": {
+        "accountId": "000000000000",
+        "arn": "arn:aws:iam::000000000000:root",
+        "type": "Root"
+      }
+    },
+    {
+      "awsRegion": "us-east-1",
+      "eventCategory": "Data",
+      "eventID": "9b27479e-d8e4-48bb-8333-c9f9287b77d8",
+      "eventName": "PutObject",
+      "eventSource": "s3.amazonaws.com",
+      "eventTime": "2026-12-17T14:05:52Z",
+      "recipientAccountId": "000000000000",
+      "requestID": "DBDADE551EEF4313",
+      "requestParameters": {
+        "bucketName": "scenar-634e96ed2100396bf6477d91",
+        "key": "selected/80333f7ca9861b0fd8c1ab28"
+      },
+      "userIdentity": {
+        "accountId": "000000000000",
+        "arn": "arn:aws:sts::000000000000:assumed-role/scenar-db5cef97d237c8ded86ff613/scenar-session",
+        "type": "AssumedRole"
+      }
+    },
+    {
+      "awsRegion": "us-east-1",
+      "eventCategory": "Data",
+      "eventID": "e7747a89-74bc-4f7d-ae82-ed76121f2488",
+      "eventName": "PutObject",
+      "eventSource": "s3.amazonaws.com",
+      "eventTime": "2026-12-17T14:05:53Z",
+      "recipientAccountId": "000000000000",
+      "requestID": "CDC5894FA094476E",
+      "requestParameters": {
+        "bucketName": "scenar-634e96ed2100396bf6477d91",
+        "key": "selected/fafabca887edb3a14e1b4446"
+      },
+      "userIdentity": {
+        "accountId": "000000000000",
+        "arn": "arn:aws:sts::000000000000:assumed-role/scenar-db5cef97d237c8ded86ff613/scenar-session",
+        "type": "AssumedRole"
+      }
+    },
+    {
+      "awsRegion": "us-east-1",
+      "eventCategory": "Management",
+      "eventID": "c149db75-be65-4c37-8ee5-0b7163a4e7e6",
+      "eventName": "PutRolePolicy",
+      "eventSource": "iam.amazonaws.com",
+      "eventTime": "2026-12-17T14:05:53Z",
+      "recipientAccountId": "000000000000",
+      "requestID": "f94b26ea-bb52-4498-9b8a-bdf23814c8b4",
+      "requestParameters": {
+        "policyDocument": "{\"Statement\":[{\"Action\":\"s3:PutObject\",\"Effect\":\"Deny\",\"Resource\":\"arn:aws:s3:::scenar-634e96ed2100396bf6477d91/*\"}],\"Version\":\"2012-10-17\"}",
+        "policyName": "writer",
+        "roleName": "scenar-db5cef97d237c8ded86ff613"
+      },
+      "userIdentity": {
+        "accountId": "000000000000",
+        "arn": "arn:aws:iam::000000000000:root",
+        "type": "Root"
+      }
+    },
+    {
+      "awsRegion": "us-east-1",
+      "errorCode": "AccessDenied",
+      "eventCategory": "Data",
+      "eventID": "4e780c87-31e1-4a7a-8950-98f4bdbe3eba",
+      "eventName": "PutObject",
+      "eventSource": "s3.amazonaws.com",
+      "eventTime": "2026-12-17T14:05:53Z",
+      "recipientAccountId": "000000000000",
+      "requestID": "5D625074BE8C435B",
+      "requestParameters": {
+        "bucketName": "scenar-634e96ed2100396bf6477d91",
+        "key": "selected/2fa68c36c3ed3f56eff4d458"
+      },
+      "userIdentity": {
+        "accountId": "000000000000",
+        "arn": "arn:aws:sts::000000000000:assumed-role/scenar-db5cef97d237c8ded86ff613/scenar-session",
+        "type": "AssumedRole"
+      }
+    }
+  ]
+}

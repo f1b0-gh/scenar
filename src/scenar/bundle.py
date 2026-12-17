@@ -79,6 +79,10 @@ class Evaluation(Model):
 class BundleManifest(Model):
     schema_id: Literal["scenar/bundle/v1"] = Field(default="scenar/bundle/v1", alias="schema")
     bundle_id: str = Field(pattern=r"^[a-zA-Z0-9_-]+$")
+    # Cloud experiments opt in. Preserve the existing wire format for older producers.
+    maturity: Literal["experimental", "test", "stable"] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     provenance: Literal["synthetic", "imported", "transformed"] = "synthetic"
     parent_sha256: str | None = None
     captures: list[Capture] = Field(default_factory=list)

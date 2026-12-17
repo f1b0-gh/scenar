@@ -10,6 +10,7 @@ import yaml
 
 from .attack import load_catalog
 from .bundle import BundleManifest, CaptureResult, RunProtocol
+from .cloud.bundle import CLOUD_PATHS, verify_cloud
 from .io import digest, files, safe_path, write_json
 from .runner import (
     freeze_sources,
@@ -33,6 +34,8 @@ def verify_bundle(root: Path) -> BundleManifest:
         path = safe_path(root, artifact.path)
         if path.stat().st_size != artifact.size or digest(path) != artifact.sha256:
             raise ValueError(f"Bundle checksum mismatch: {artifact.path}")
+    if manifest.bundle_id.startswith("cloud-") or CLOUD_PATHS & expected:
+        verify_cloud(root, manifest)
     return manifest
 
 

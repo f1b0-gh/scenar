@@ -30,6 +30,24 @@ jobs:
           uv run --locked ruff check src tests tools
           uv run --locked ruff format --check src tests tools
           uv run --locked pytest -q -ra
+      - name: Exercise local Scaleway IAM with Mockway
+        if: matrix.python-version == '3.12'
+        shell: bash
+        run: |
+          export GOBIN="$RUNNER_TEMP/mockway-bin"
+          go install github.com/redscaresu/mockway/cmd/mockway@v0.1.56
+          export MOCKWAY_BIN="$GOBIN/mockway"
+          bash tools/with-mockway.sh .venv/bin/python -m pytest -q tests/test_cloud.py
+      - name: Exercise local AWS STS, S3 and CloudTrail with Floci
+        if: matrix.python-version == '3.12'
+        shell: bash
+        run: |
+          export FLOCI_BIN="$RUNNER_TEMP/floci-aws"
+          curl --fail --location --retry 3 --max-time 180 \
+            https://github.com/floci-io/floci/releases/download/2.7.0/floci-aws-linux-amd64 \
+            --output "$FLOCI_BIN"
+          chmod +x "$FLOCI_BIN"
+          bash tools/with-floci.sh .venv/bin/python -m pytest -q tests/test_floci.py
       - name: Build and inspect distributions
         run: |
           uv build

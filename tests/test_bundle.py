@@ -34,3 +34,8 @@ def test_future_schema_and_duplicate_artifacts_are_rejected():
         BundleManifest(bundle_id="b", files=[item, item])
     with pytest.raises(ValidationError):
         BundleManifest(schema="scenar/bundle/v2", bundle_id="b", files=[])
+
+
+def test_legacy_manifests_do_not_gain_an_unknown_maturity_field():
+    legacy = BundleManifest.model_validate_json('{"bundle_id":"legacy","files":[]}')
+    assert "maturity" not in legacy.model_dump(by_alias=True)

@@ -21,6 +21,8 @@ against the capture inventory or reconstructed derived view before copying.
 
 | Source workflow | Public export |
 | --- | --- |
+| [AWS STS experiment](cloud-emulation.md#aws-sts-with-floci) | `cloudtrail.jsonl` with selected fields from seven emulator events in API order and a separate simulated `withdrawal.json` marker |
+| [Scaleway IAM experiment](cloud-emulation.md#scaleway-iam-with-mockway) | `iam.jsonl` with paired Mockway key inventories and explicitly simulated grant withdrawal |
 | `scenar dataset` | Windows Security/Sysmon XML and Zeek connection/DNS files, grouped by capture digest or derived-view ID |
 | Investigation reference pack | Candidate feeds and public JSON views used by the [reference harness](reference-tools.md#reference-evaluation) |
 

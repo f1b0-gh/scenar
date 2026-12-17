@@ -12,6 +12,11 @@ private ground truth. These instructions describe the [source distribution on ma
   preflight checks and measured runtime history.
 - **Verified delivery:** checksummed disk/S3 bundles and explicit public exports.
 
+The experimental [cloud commands](docs/cloud-emulation.md) run without cloud
+accounts or EvidenceForge. `cloud aws-sts` uses Floci to test a temporary role
+against S3 and read its CloudTrail events. `cloud scaleway-iam` uses Mockway
+to check key inventories. Both include a simulated grant withdrawal.
+
 ## Relationship to EvidenceForge
 
 [EvidenceForge](https://github.com/Cisco-Talos/EvidenceForge) is the external engine

@@ -17,7 +17,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from botocore.session import Session
 from pydantic import Field
 
-from .aws import ACCOUNT, POLICY, REGION, ROOT, SESSION, Event, Plan, Projection, Protocol
+from .aws import ACCOUNT, POLICY, REGION, ROOT, SESSION, Dispatch, Event, Plan, Projection, Protocol
 
 _LIMIT = 1024 * 1024
 _PREFIX = f"AWSLogs/{ACCOUNT}/CloudTrail/{REGION}/"
@@ -191,7 +191,13 @@ def _write(client: BaseClient, bucket: str, key: str, *, deny: bool = False) -> 
 
 
 def _run(
-    stack: ExitStack, session: Session, port: int, plan: Plan, health: Health, digest: str | None
+    stack: ExitStack,
+    session: Session,
+    port: int,
+    plan: Plan,
+    health: Health,
+    digest: str | None,
+    dispatch: Dispatch | None,
 ) -> tuple[Protocol, list[Event]]:
     iam, sts, s3, trail = [
         stack.enter_context(closing(_client(session, name, port, "bootstrap")))
@@ -231,7 +237,21 @@ def _run(
     writer = stack.enter_context(closing(_client(session, "s3", port, credentials)))
     before, after, denied = plan.keys
     _write(writer, plan.bucket, plan.control)
-    ids.append(_write(writer, plan.bucket, before))
+    attempted = False
+    acknowledged = None
+
+    def write_once() -> str:
+        nonlocal attempted, acknowledged
+        if attempted:
+            raise RuntimeError("Write already dispatched")
+        attempted = True
+        acknowledged = _write(writer, plan.bucket, before)
+        return acknowledged
+
+    response = dispatch(write_once) if dispatch else write_once()
+    if not acknowledged or response != acknowledged:
+        raise RuntimeError("Host dispatch acknowledgement missing or mismatched")
+    ids.append(acknowledged)
     # Scenar anchors its withdrawal marker to this acknowledgement. IAM stays unchanged.
     ids.append(_write(writer, plan.bucket, after))
     set_policy("Deny")
@@ -263,7 +283,9 @@ def _run(
     ), events
 
 
-def exercise(port: int, plan: Plan, digest: str | None) -> tuple[Protocol, list[Event]]:
+def exercise(
+    port: int, plan: Plan, digest: str | None, *, dispatch: Dispatch | None = None
+) -> tuple[Protocol, list[Event]]:
     health = _health(port)
     session = Session()
     for name in ("config_file", "credentials_file"):
@@ -272,7 +294,7 @@ def exercise(port: int, plan: Plan, digest: str | None) -> tuple[Protocol, list[
         session.get_component("config_store").set_config_provider(name, ConstantProvider(None))
     try:
         with ExitStack() as stack:
-            return _run(stack, session, port, plan, health, digest)
+            return _run(stack, session, port, plan, health, digest, dispatch)
     except (BotoCoreError, ClientError, KeyError, TypeError) as error:
         # SDK errors and unexpected response bodies may contain credentials.
         raise RuntimeError(f"Local Floci experiment failed ({type(error).__name__})") from None

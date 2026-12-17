@@ -3,6 +3,7 @@
 ## Use Scenar
 
 - [Cloud emulation](cloud-emulation.md) covers AWS STS, S3 and CloudTrail with Floci and Scaleway IAM with Mockway.
+- [Synthetic ITDR scenarios](cloud-emulation.md#synthetic-itdr-scenarios) produce observations for the Sigma rules.
 - [Dataset generation](data-generation.md): families, controls, visibility, audits,
   resume, lineage, splits, preflight, runtime measurements and host smoke checks.
 - [Authoring and ground truth](attack-ground-truth.md): ATT&CK mappings, private

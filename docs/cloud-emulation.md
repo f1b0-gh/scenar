@@ -13,6 +13,37 @@ There, `sudo` creates the network namespace and enables loopback. `setpriv`
 returns to the runner UID and GID before starting the server and tests.
 A namespace setup failure stops the job.
 
+## Synthetic ITDR scenarios
+
+Use `scenar itdr` to reproduce a synthetic sequence without cloud credentials or
+an emulator. From a Scenar checkout, run `uv sync --locked` once. Save the following
+as `activity.json`.
+
+```json
+{
+  "format": "scenar.itdr/1",
+  "tenant": "lab",
+  "steps": [
+    {"at": 1800000000, "op": "withdraw", "provider": "aws", "facts": {"credential": "session-a"}},
+    {"at": 1800000001, "op": "write", "provider": "aws", "facts": {"credential": "session-a"}}
+  ]
+}
+```
+
+```sh
+.venv/bin/scenar itdr activity.json --seed 17
+```
+
+Each line on stdout represents one observation. The sequence number orders
+events that share a timestamp. Changing the seed changes event identifiers.
+For a control, change the second credential to `session-b`. The two observations
+now concern different sessions. Store expected detections separately from the
+trace and use only synthetic identifiers. Never put secrets into a scenario.
+
+The scenario reader accepts up to 64 ordered steps in a file of at most 128 KiB.
+See the [input model](../src/scenar/itdr.py) for supported operations and facts.
+Use the cloud commands below for real requests to a local emulator.
+
 ## AWS STS with Floci
 
 `scenar cloud aws-sts` tests whether a temporary session retains access after
@@ -206,3 +237,16 @@ The wrapper sets `SCENAR_TEST_MOCKWAY_PORT` for the real-server test. The test
 runs the pair twice, checks all four cases, verifies both exports and compares
 their bytes. The regular offline suite exercises rejection and redaction paths
 without needing an emulator.
+
+### Host-controlled dispatch in the AWS experiment
+
+An embedding lab can call `scenar.cloud.aws.generate(port, seed, output, dispatch=host)`.
+The trusted Python callback receives a zero-argument function for the first selected
+object write. Invoke it once and return the exact acknowledged request ID. The callback
+may wait for an external withdrawal and denial before returning. A repeated write,
+missing acknowledgement or mismatched response fails the run. The target, session
+credentials and other AWS calls stay inside Scenar. Only use trusted in-process callbacks.
+
+The CLI continues to work independently. Its public marker always says `simulated`.
+A live controller must retain its own evidence linking the acknowledged write, grant
+withdrawal and subsequent denial. Keep that evidence separate from the Scenar bundle.

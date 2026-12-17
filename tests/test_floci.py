@@ -226,3 +226,25 @@ def test_existing_bucket_survives_preflight(tmp_path, capsys):
         client.delete_object(Bucket=bucket, Key="canary")
         client.delete_bucket(Bucket=bucket)
         client.close()
+
+
+@pytest.mark.skipif("SCENAR_TEST_FLOCI_PORT" not in os.environ, reason="isolated Floci required")
+def test_host_dispatch_is_single_use_and_fail_closed(tmp_path):
+    from scenar.cloud.aws import generate
+
+    port = int(os.environ["SCENAR_TEST_FLOCI_PORT"])
+
+    def decline(_write):
+        return "invented"
+
+    def once(write):
+        request = write()
+        with pytest.raises(RuntimeError, match="already dispatched"):
+            write()
+        return request
+
+    with pytest.raises(RuntimeError, match="missing or mismatched"):
+        generate(port, 17, tmp_path / "declined", dispatch=decline)
+    assert not (tmp_path / "declined").exists()
+    generate(port, 17, tmp_path / "allowed", dispatch=once)
+    assert not verify_bundle(tmp_path / "allowed").qualified

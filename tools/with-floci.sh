@@ -16,11 +16,10 @@ if [[ ! -x $binary || $(sha256sum "$binary") != "$digest  $binary" ]]; then
     echo "Expected the pinned executable Floci 2.7.0 release." >&2
     exit 1
 fi
-export SCENAR_FLOCI_SHA256=$digest
-exec unshare --user --map-root-user --net bash -euo pipefail -c '
-    ip link set lo up
+exec bash "$(dirname -- "$0")/with-loopback.sh" bash -euo pipefail -c '
     binary=$1
-    shift
+    export SCENAR_FLOCI_SHA256=$2
+    shift 2
     export SCENAR_TEST_FLOCI_PORT=4566
     scratch=$(mktemp -d "${TMPDIR:-/tmp}/scenar-floci-run.XXXXXXXX")
     pid=
@@ -54,4 +53,4 @@ exec unshare --user --map-root-user --net bash -euo pipefail -c '
     done
     echo "Timed out waiting for isolated Floci." >&2
     exit 1
-' with-floci "$binary" "$@"
+' with-floci "$binary" "$digest" "$@"

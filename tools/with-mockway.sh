@@ -5,10 +5,11 @@ if (( $# == 0 )); then
     echo "Usage: bash tools/with-mockway.sh COMMAND [ARG ...]" >&2
     exit 2
 fi
-exec unshare --user --map-root-user --net bash -euo pipefail -c '
-    ip link set lo up
+binary=$(command -v "${MOCKWAY_BIN:-mockway}") || { echo "Mockway binary missing" >&2; exit 1; }
+exec bash "$(dirname -- "$0")/with-loopback.sh" bash -euo pipefail -c '
     export SCENAR_TEST_MOCKWAY_PORT=8080
-    binary=$(command -v "${MOCKWAY_BIN:-mockway}") || { echo "Mockway binary missing" >&2; exit 1; }
+    binary=$1
+    shift
     checksum=$(sha256sum "$binary")
     export SCENAR_MOCKWAY_SHA256=${checksum%% *}
     scratch=$(mktemp -d "${TMPDIR:-/tmp}/scenar-mockway.XXXXXXXX")
@@ -37,4 +38,4 @@ exec unshare --user --map-root-user --net bash -euo pipefail -c '
     done
     echo "Timed out waiting for isolated Mockway." >&2
     exit 1
-' with-mockway "$@"
+' with-mockway "$binary" "$@"

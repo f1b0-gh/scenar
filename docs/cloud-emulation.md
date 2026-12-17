@@ -7,6 +7,12 @@ cloud, Ladyness, GNAP or TiKV. They run independently of EvidenceForge and
 produce experimental bundles. Keep the bundle private and pass only the
 verified public export to downstream consumers.
 
+Both Linux wrappers use unprivileged user and network namespaces locally.
+On GitHub-hosted Ubuntu runners the CI workflow sets `SCENAR_HOSTED_NETNS=1`.
+There, `sudo` creates the network namespace and enables loopback. `setpriv`
+returns to the runner UID and GID before starting the server and tests.
+A namespace setup failure stops the job.
+
 ## AWS STS with Floci
 
 `scenar cloud aws-sts` tests whether a temporary session retains access after

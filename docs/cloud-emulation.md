@@ -44,6 +44,21 @@ The scenario reader accepts up to 64 ordered steps in a file of at most 128 KiB.
 See the [input model](../src/scenar/itdr.py) for supported operations and facts.
 Use the cloud commands below for real requests to a local emulator.
 
+### Simulate an authorization decision
+
+For a single-use approval, use a GNAP `reserve` step with `issuer`, `approval`,
+`single_use` set to `"yes"`, and a durable `reservation` identifier. Replaying a
+receipt retains that identifier. A different committed reservation represents
+a second claim. A `rotate` step carries `prior_credential` and `credential` as
+opaque references. Keep the approval stable across rotation.
+
+Use `attempt` to record a denied write and `dispatch` for the decision to send.
+The logical `call` identifier survives retries. `coverage` describes the history
+available at that decision. A `handoff` binds a labelled context to a receiving
+session. A `publish` event can carry the expected and observed SHA-256 digests
+of an exact write. Pass only the raw observations. The downstream verifier
+compares them with the policy and the ledger.
+
 ## AWS STS with Floci
 
 `scenar cloud aws-sts` tests whether a temporary session retains access after

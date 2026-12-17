@@ -45,3 +45,21 @@ def test_bad_row(changes: dict) -> None:
     doc["steps"][1] = {**doc["steps"][1], **changes}
     with pytest.raises(ValidationError):
         Scenario.model_validate_json(json.dumps(doc))
+
+
+def test_reservations_carry_raw_identifiers_only() -> None:
+    raw = sample()
+    raw["steps"] = [
+        {
+            "at": 1,
+            "op": "reserve",
+            "provider": "gnap",
+            "facts": {"issuer": "i", "single_use": "yes", "reservation": "r", "approval": "a"},
+        }
+    ]
+    doc = Scenario.model_validate(raw)
+    assert json.loads(render(doc, 17))["facts"] == raw["steps"][0]["facts"]
+    for field in ("approval.double_spend", "rotation.prior_reservation", "policy.read_recent"):
+        raw["steps"][0]["facts"] = {field: "yes"}
+        with pytest.raises(ValidationError):
+            Scenario.model_validate(raw)

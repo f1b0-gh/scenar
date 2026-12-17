@@ -16,6 +16,9 @@ The experimental [cloud commands](docs/cloud-emulation.md) run without cloud
 accounts or EvidenceForge. `cloud aws-sts` uses Floci to test a temporary role
 against S3 and read its CloudTrail events. `cloud scaleway-iam` uses Mockway
 to check key inventories. Both include a simulated grant withdrawal.
+Use [`cloud agent-itdr`](docs/cloud-emulation.md#azure-blob-and-entra) to
+investigate two agents that share a blueprint, a withdrawn grant and a late
+risk detection. The synthetic Entra cases run without a cloud account.
 
 ## Relationship to EvidenceForge
 

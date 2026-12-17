@@ -13,6 +13,34 @@ There, `sudo` creates the network namespace and enables loopback. `setpriv`
 returns to the runner UID and GID before starting the server and tests.
 A namespace setup failure stops the job.
 
+## Azure Blob and Entra
+
+Run the deterministic export generator in the Scenar checkout. Choose a new directory for each command.
+
+```sh
+.venv/bin/scenar cloud entra --seed 17 --output .local/entra-cases
+```
+
+The 15 Entra detection families include controls for stale policy, missing evidence, duplicate delivery, reordering and late arrival. Each input contains a neutral inventory snapshot and redacted lab projections. The first 240 seconds from Unix time 1800000000 form the replay interval. The expected matches live in the separate rule catalog. Changing the seed varies record identifiers.
+
+To generate the separate two-agent investigation, use a new output directory.
+
+```sh
+.venv/bin/scenar cloud agent-itdr --seed 17 --output .local/agent-itdr
+```
+
+The 41 JSONL traces include a shared blueprint, two inventory bindings, an administrator, a broker refusal and independent recorder, a direct Blob write and an earlier Graph request. Agent state and individual risk detections have separate revision histories. Seed 17 reproduces the shuffled delivery order. Expected results live in the separate rule catalog. These synthetic collector observations require no credentials.
+
+The optional Blob experiment requires a separately provisioned Ladyness and GNAP lab. Set `ITDR_LAB` to the lab directory containing `with-tikv.sh`, and `ITDR_BRIDGE` to the Azure bridge executable. Use an isolated Linux Docker host with user namespaces enabled. Preload the Armite image pinned in `src/scenar/cloud/armite.py`. Point `TIKV_SERVER` and `PD_SERVER` at the local TiKV and PD executables. For an installed wheel, set `SCENAR_TOOLS` to this checkout's tools directory.
+
+```sh
+.venv/bin/scenar cloud azure-blob --seed 17 --output .local/azure-blob
+```
+
+Each of the two runs uses a fresh networkless Armite instance with bundled Azurite. A trusted controller uses HTTPS with the local CA through Docker exec. Only the controller has storage credentials. The Ladyness transport and GNAP service run in a separate loopback namespace with disposable mTLS TiKV state. The broker sees the principal, target and server request receipts. It cannot reach the administrator or backend.
+
+The private run records contain redacted role snapshots, ingress IDs, caller and beneficiary IDs, GNAP revisions, dispatch and receipt times, and independent digest and ETag observations. The matrix, late, unbound and removed JSONL files contain controller projections. They use ranked instants for deterministic replay within a verified two-minute physical interval. The raw monotonic times stay in the private record. Ingress proves request arrival and status. Caller identity comes from the test controller's credential binding. A failed setup, unknown denial, altered object on denial or missing ingress record invalidates the run. The controller never sends requests to a live Azure tenant.
+
 ## Synthetic ITDR scenarios
 
 Use `scenar itdr` to reproduce a synthetic sequence without cloud credentials or

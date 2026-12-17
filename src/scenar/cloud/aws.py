@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
@@ -10,6 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..io import canonical, write_json
 from .bundle import PRIVATE, TRAIL, WITHDRAWAL, Record, cloud_manifest
+
+Dispatch = Callable[[Callable[[], str]], str]
 
 ACCOUNT = "000000000000"
 REGION = "us-east-1"
@@ -165,13 +168,16 @@ def _public(protocol: Protocol, events: list[Event]) -> tuple[bytes, bytes]:
     return trail, canonical(marker.model_dump()) + b"\n"
 
 
-def generate(port: int, seed: int, output: Path) -> None:
+def generate(port: int, seed: int, output: Path, *, dispatch: Dispatch | None = None) -> None:
+    """Optionally delegate the first selected write to a trusted in-process host."""
     from .floci import exercise
 
     plan = Plan(seed=seed)
     if output.exists() or output.is_symlink():
         raise FileExistsError("Output already exists")
-    protocol, events = exercise(port, plan, os.environ.get("SCENAR_FLOCI_SHA256"))
+    protocol, events = exercise(
+        port, plan, os.environ.get("SCENAR_FLOCI_SHA256"), dispatch=dispatch
+    )
     trail, marker = _public(protocol, events)
     output.mkdir(mode=0o700, parents=True)
     write_json(output / PRIVATE, protocol.model_dump())

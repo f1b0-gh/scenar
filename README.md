@@ -12,7 +12,7 @@ and separates the observations from private authorization labels.
   preflight checks and measured runtime history.
 - **Verified delivery:** checksummed disk/S3 bundles and explicit public exports.
 
-The experimental [cloud commands](docs/cloud-emulation.md) run without cloud
+The optional [scenar-cloud package](docs/cloud-emulation.md) runs without cloud
 accounts or EvidenceForge. `cloud aws-sts` uses Floci to test a temporary role
 against S3 and read its CloudTrail events. `cloud scaleway-iam` uses Mockway
 to check key inventories. Both include a simulated grant withdrawal.
@@ -81,7 +81,9 @@ To measure which actions an investigator escalates, clears or leaves unresolved,
 and [grade decisions](docs/reference-tools.md#grade-investigation-decisions).
 The pack varies which approvals arrive by the decision deadline.
 
-Use the [five inventory cases](docs/data-generation.md#prepare-inspect-and-generate)
+Use the [16 signal cases](docs/data-generation.md#measure-observable-signals)
+to compare single indicators with a majority vote on public telemetry.
+Use the [eight inventory cases](docs/data-generation.md#prepare-inspect-and-generate)
 to explore routine activity, mixed intent and ambiguous authorization.
 [Resume an interrupted run](docs/data-generation.md#resume-without-losing-previous-attempts)
 in a fresh directory. Failed attempts remain inspectable.

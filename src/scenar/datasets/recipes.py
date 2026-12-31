@@ -6,6 +6,7 @@ Baseline records without explicit membership remain unknown.
 """
 
 from datetime import UTC, datetime, timedelta
+from random import Random
 from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue, model_validator
@@ -16,11 +17,27 @@ from scenar.truth import GroundTruth, IntentLabel
 from .audit import EffectExpectation, EffectRelationship
 
 Family = Literal["inventory_archive", "remote_access", "persistence", "credential_access", "c2"]
-Variant = Literal["normal", "benign", "malicious", "mixed", "ambiguous"]
+Variant = Literal[
+    "normal",
+    "benign",
+    "malicious",
+    "ambiguous",
+    "benign_benign",
+    "mixed",
+    "mixed_reverse",
+    "malicious_malicious",
+    "signal_benign",
+    "signal_malicious",
+]
 Size = Literal["small", "medium", "large"]
 C2Pattern = Literal["periodic", "burst", "sparse", "rotating"]
 FAMILIES = ("inventory_archive", "remote_access", "persistence", "credential_access", "c2")
-VARIANTS = ("normal", "benign", "malicious", "mixed", "ambiguous")
+DOUBLE_CONTROLS = ("benign_benign", "mixed", "mixed_reverse", "malicious_malicious")
+VARIANTS = ("normal", "benign", "malicious", "ambiguous", *DOUBLE_CONTROLS)
+# Every eight consecutive seeds cover all three two-cue combinations twice,
+# one all-cue case and one counterexample. Benign cases use the complement.
+# The bits encode a source change, /d and a short interval since the last logon.
+SIGNAL_MASKS = (0b110, 0b101, 0b011, 0b000, 0b101, 0b011, 0b110, 0b111)
 SIZES = ("small", "medium", "large")
 C2_PATTERNS = ("periodic", "burst", "sparse", "rotating")
 SIZE_COUNTS = {"small": (3, 2), "medium": (10, 8), "large": (30, 28)}
@@ -58,7 +75,7 @@ class _Options(BaseModel):
         return self
 
 
-def _environment(size: Size) -> dict[str, JsonValue]:
+def _environment(size: Size, network: str) -> dict[str, JsonValue]:
     hosts, user_count = SIZE_COUNTS[size]
     endpoint_count = hosts - 2
     users = [
@@ -77,7 +94,7 @@ def _environment(size: Size) -> dict[str, JsonValue]:
     systems = [
         {
             "hostname": "DC-01",
-            "ip": "10.44.20.10",
+            "ip": f"{network}.20.10",
             "os": "Windows Server 2022",
             "type": "domain_controller",
             "services": ["kerberos", "ldap", "dns", "windows-dhcp-server"],
@@ -85,7 +102,7 @@ def _environment(size: Size) -> dict[str, JsonValue]:
         },
         {
             "hostname": "FILE-01",
-            "ip": "10.44.20.20",
+            "ip": f"{network}.20.20",
             "os": "Windows Server 2022",
             "type": "server",
             "services": ["smb", "dns-client"],
@@ -94,7 +111,7 @@ def _environment(size: Size) -> dict[str, JsonValue]:
     ] + [
         {
             "hostname": f"WS-{i:02}",
-            "ip": f"10.44.10.{20 + i}",
+            "ip": f"{network}.10.{20 + i}",
             "os": "Windows 11 Enterprise",
             "type": "workstation",
             "assigned_user": f"operator{i:02}",
@@ -117,13 +134,13 @@ def _environment(size: Size) -> dict[str, JsonValue]:
             "segments": [
                 {
                     "name": "endpoints",
-                    "cidr": "10.44.10.0/24",
+                    "cidr": f"{network}.10.0/24",
                     "exposure": "internal",
                     "systems": [s["hostname"] for s in systems[2:]],
                 },
                 {
                     "name": "servers",
-                    "cidr": "10.44.20.0/24",
+                    "cidr": f"{network}.20.0/24",
                     "exposure": "internal",
                     "systems": ["DC-01", "FILE-01"],
                 },
@@ -146,6 +163,7 @@ def _environment(size: Size) -> dict[str, JsonValue]:
 class _Builder:
     def __init__(self, options: _Options):
         self.options = options
+        self.network = f"10.{44 + options.seed % 32}"
         self.steps: list[dict] = []
         self.labels: dict[str, IntentLabel] = {}
         self.expectations: list[EffectExpectation] = []
@@ -263,7 +281,9 @@ class _Builder:
                     {"kind": kind, "time": self.instant(seconds), "authored_event_id": f"{id}#0"}
                 )
                 if kind == "session":
-                    self.network_logon(id, seconds, "operator02", "10.44.20.10", host="WS-01")
+                    self.network_logon(
+                        id, seconds, "operator02", f"{self.network}.20.10", host="WS-01"
+                    )
                 elif kind == "administration":
                     self.process(
                         id, seconds, CMD, "cmd.exe /c systeminfo", actor="operator02", host="WS-01"
@@ -318,28 +338,37 @@ class _Builder:
     def focal(self, block: int, *, intent: str):
         total = self.options.duration_minutes * 60
         seed = self.options.seed
-        base = (block + 1) * total // 3 + seed % 31
+        rng = Random(f"scenar-workflow/{seed}/{block}")
+        base = (block + 1) * total // 3 + rng.randrange(20)
         prefix = f"w{block:02}"
         rationale = {
             "benign": "Authorized maintenance and diagnostics",
             "malicious": "Author-declared unauthorized use of the account and workflow",
             "unknown": "Authorization deliberately withheld; same authored observations as benign control",
         }[intent]
-        # Choose the earlier source independently of the RDP origin and intent.
-        sources = ("10.44.10.21", "10.44.20.10")
-        operators = ("operator01", "operator02")
-        origin = (seed + block) % 2
-        user = (seed // 2 + block) % 2
+        # Select nuisance variables before applying any experimental treatment.
+        hosts, users = SIZE_COUNTS[self.options.size]
+        operators = [f"operator{i + 1:02}" for i in range(users)]
+        user = (seed // 2 + block) % users
         actor = operators[user]
-        provenance = sources[origin]
-        prior_origin = (seed // 8) % len(sources)
-        for index, source in enumerate(sources):
-            self.network_logon(
-                f"{prefix}-context-{index}",
-                base - 120 + 45 * index,
-                actor if index == prior_origin else operators[1 - user],
-                source,
-            )
+        origins = [f"{self.network}.20.10"] + [
+            f"{self.network}.10.{21 + i}" for i in range(hosts - 2)
+        ]
+        provenance, other = rng.sample(origins, 2)
+        switch = bool(seed // 4 % 2)
+        disable_autorun = bool(rng.getrandbits(1))
+        short_interval = bool(rng.getrandbits(1))
+        if self.options.variant in ("signal_benign", "signal_malicious"):
+            mask = SIGNAL_MASKS[seed % len(SIGNAL_MASKS)]
+            if self.options.variant == "signal_benign":
+                mask ^= 0b111
+            switch = bool(mask & 4)
+            disable_autorun = bool(mask & 2)
+            short_interval = bool(mask & 1)
+        prior = other if switch else provenance
+        interval = (58 if short_interval else 148) + rng.randrange(10)
+        self.network_logon(prefix + "-context-0", base - interval, actor, prior)
+        self.network_logon(prefix + "-context-1", base - 105, operators[(user + 1) % users], other)
         common = {"actor": actor, "intent": intent, "rationale": rationale}
         aid = self.add(
             prefix + "-0",
@@ -361,7 +390,11 @@ class _Builder:
             },
         )
         shell = prefix + "-1"
-        command = "cmd.exe /d" if seed // 4 % 2 else "cmd.exe"
+        command = "cmd.exe /d" if disable_autorun else "cmd.exe"
+        if rng.getrandbits(1):
+            command += " /q"
+        # Hold the RDP shell open until its last authored child has exited.
+        command += r" /k C:\BranchData\Inventory.cmd --keep-alive"
         self.process(shell, base + 30, CMD, command, **common)
         self.expectations[-1].relationship = EffectRelationship(
             expectation_id=prefix + "-session",
@@ -370,51 +403,80 @@ class _Builder:
             kind="logon_id",
         )
         family = self.options.family
+        action_at = base + rng.randrange(54, 68)
+        followup_at = action_at + rng.randrange(25, 40)
         if family == "inventory_archive":
+            source = rng.choice(("Records", "Reports", "Projects", "Finance"))
+            archive = source.lower() + ".zip"
+            target = rf"C:\Windows\Temp\{archive}"
+            command_line = ARCHIVE_COMMAND.replace("Records", source).replace(
+                "records.zip", archive
+            )
             self.process(
                 prefix + "-2",
-                base + 60,
+                action_at,
                 CMD,
-                r"cmd.exe /c dir C:\Records /s",
+                rf"cmd.exe /c dir C:\{source} /s",
                 parent=shell,
                 **common,
             )
             id = prefix + "-3"
-            aid = self.process(id, base + 90, POWERSHELL, ARCHIVE_COMMAND, parent=shell, **common)
+            aid = self.process(id, followup_at, POWERSHELL, command_line, parent=shell, **common)
             self.expect(
                 id + "-file",
                 aid,
-                base + 90,
+                followup_at,
                 "sysmon",
                 11,
-                {"TargetFilename": r"C:\Windows\Temp\records.zip"},
+                {"TargetFilename": target},
                 relationship=EffectRelationship(
                     expectation_id=id, field="ProcessGuid", target_field="ProcessGuid"
                 ),
             )
         elif family == "remote_access":
             self.process(
-                prefix + "-2", base + 60, CMD, "cmd.exe /c hostname", parent=shell, **common
+                prefix + "-2",
+                action_at,
+                CMD,
+                rng.choice(
+                    (
+                        "cmd.exe /c hostname",
+                        "cmd.exe /c ver",
+                        "cmd.exe /c whoami",
+                        "cmd.exe /c systeminfo",
+                    )
+                ),
+                parent=shell,
+                **common,
             )
         elif family == "persistence":
+            job = rng.choice(("Inventory", "Index", "Review", "Report"))
+            task = rf"\Office\{job}"
+            service = "Office" + job
+            job_command = rng.choice(
+                (
+                    r"C:\Windows\System32\cmd.exe /c dir C:\Records /s",
+                    r"C:\Windows\System32\cmd.exe /c systeminfo",
+                )
+            )
             aid = self.add(
                 prefix + "-2",
-                base + 60,
+                action_at,
                 {
                     "type": "scheduled_task_created",
-                    "task_name": r"\Office\Inventory",
-                    "task_content": r"C:\Windows\System32\cmd.exe /c dir C:\Records /s",
+                    "task_name": task,
+                    "task_content": job_command,
                 },
                 **common,
             )
             self.expect(
                 prefix + "-task",
                 aid,
-                base + 60,
+                action_at,
                 "security",
                 4698,
                 {
-                    "TaskName": r"\Office\Inventory",
+                    "TaskName": task,
                     "SubjectUserName": actor,
                     "SubjectDomainName": "OFFICE",
                 },
@@ -427,23 +489,23 @@ class _Builder:
             )
             aid = self.add(
                 prefix + "-3",
-                base + 90,
+                followup_at,
                 {
                     "type": "service_installed",
-                    "service_name": "OfficeInventory",
-                    "service_file_name": r"C:\Windows\System32\cmd.exe /c dir C:\Records /s",
+                    "service_name": service,
+                    "service_file_name": job_command,
                 },
                 **common,
             )
             self.expect(
                 prefix + "-service",
                 aid,
-                base + 90,
+                followup_at,
                 "security",
                 4697,
                 {
-                    "ServiceName": "OfficeInventory",
-                    "ServiceFileName": r"C:\Windows\System32\cmd.exe /c dir C:\Records /s",
+                    "ServiceName": service,
+                    "ServiceFileName": job_command,
                     "SubjectUserName": actor,
                     "SubjectDomainName": "OFFICE",
                 },
@@ -457,14 +519,14 @@ class _Builder:
         elif family == "credential_access":
             aid = self.add(
                 prefix + "-2",
-                base + 60,
+                action_at,
                 {"type": "process_access", "target_process": "lsass.exe", "access_mask": "0x1010"},
                 **common,
             )
             self.expect(
                 prefix + "-access",
                 aid,
-                base + 60,
+                action_at,
                 "sysmon",
                 10,
                 {"TargetImage": r"C:\Windows\System32\lsass.exe", "GrantedAccess": "0x1010"},
@@ -473,7 +535,7 @@ class _Builder:
                 ),
             )
         else:
-            self.beacons(prefix, base + 60, common)
+            self.beacons(prefix, action_at, common)
 
     def beacons(self, prefix: str, base: int, common: dict):
         pattern = self.options.c2_pattern
@@ -486,7 +548,8 @@ class _Builder:
         }[pattern]
         for group in range(groups):
             seconds = base + group * 30
-            ip = f"198.51.100.{40 + group if pattern == 'rotating' else 40}"
+            first = 40 + self.options.seed % 160
+            ip = f"198.51.100.{first + group if pattern == 'rotating' else first}"
             aid = self.add(
                 f"{prefix}-b{group}",
                 seconds,
@@ -509,7 +572,7 @@ class _Builder:
                     "zeek",
                     "conn",
                     {
-                        "id.orig_h": "10.44.20.20",
+                        "id.orig_h": f"{self.network}.20.20",
                         "id.resp_h": ip,
                         "id.resp_p": "443",
                         "proto": "tcp",
@@ -547,20 +610,27 @@ def build_recipe(
     )
     builder = _Builder(options)
     builder.scheduled_routines()
-    if variant == "mixed":
-        intents = ["benign", "malicious"]
-        if seed % 3 == 1:
-            intents.reverse()
+    if variant in DOUBLE_CONTROLS:
+        if variant == "benign_benign":
+            intents = ["benign", "benign"]
+        elif variant == "malicious_malicious":
+            intents = ["malicious", "malicious"]
+        else:
+            intents = ["benign", "malicious"]
+            if bool(seed % 2) != (variant == "mixed_reverse"):
+                intents.reverse()
         for block, intent in enumerate(intents):
             builder.focal(block, intent=intent)
     elif variant != "normal":
-        builder.focal(0, intent="unknown" if variant == "ambiguous" else variant)
+        builder.focal(
+            0, intent="unknown" if variant == "ambiguous" else variant.removeprefix("signal_")
+        )
     builder.steps.sort(key=lambda step: (int(step["time"][1:-1]), step["id"]))
     scenario = {
         "version": "1.0",
         "name": "synthetic-workflow",
         "description": "Synthetic office workflow; commands are modeled, never executed",
-        "environment": _environment(size),
+        "environment": _environment(size, builder.network),
         "personas": [
             {
                 "name": "administrator",
@@ -613,10 +683,10 @@ def build_recipe(
             "routines": builder.routines,
             "ambient_intent": "unknown_unindexed",
             "paired_intervention": "private_authorization"
-            if variant in ("benign", "malicious", "ambiguous")
+            if variant in ("benign", "malicious", "ambiguous", *DOUBLE_CONTROLS)
             else None,
             "observation_equivalence": "matched_authorization_controls"
-            if variant in ("benign", "malicious", "ambiguous")
+            if variant in ("benign", "malicious", "ambiguous", *DOUBLE_CONTROLS)
             else None,
             "limitations": [
                 "Source provenance is not an authorization verdict",

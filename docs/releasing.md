@@ -4,7 +4,9 @@ Scenar builds reproducible synthetic security datasets.
 
 The Python distribution includes authoring, dataset orchestration, telemetry
 audits, visibility, provenance and disk/S3 delivery. The source archive also contains
-tests, examples, the optional Nickel frontend and current documentation.
+tests, examples, the optional Nickel frontend, documentation and the separate
+[scenar-cloud workspace member](../packages/scenar-cloud). Its code is excluded
+from the core wheel. Install its own wheel to enable cloud and identity commands.
 Scenar-owned code is licensed under [Apache 2.0](../LICENSE); component notices
 remain attached to their code and data.
 
@@ -16,9 +18,10 @@ From the release checkout:
 uv sync --locked
 uv lock --check
 uv run --locked pytest -q -ra
-uv run --locked ruff check src tests tools
-uv run --locked ruff format --check src tests tools
+uv run --locked ruff check src tests tools packages
+uv run --locked ruff format --check src tests tools packages
 uv build
+uv build --package scenar-cloud --out-dir dist/cloud
 uv run --locked python tools/check_release.py dist/*.tar.gz dist/*.whl --require-license
 ```
 

@@ -7,7 +7,7 @@ from typing import Iterator, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..io import canonical
+from scenar.io import canonical
 
 _API = "/iam/v1alpha1"
 _LIMIT = 1024 * 1024

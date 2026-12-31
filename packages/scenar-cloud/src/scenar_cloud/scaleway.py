@@ -7,7 +7,8 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from ..io import canonical, write_json
+from scenar.io import canonical, write_json
+
 from . import mockway
 from .bundle import PRIVATE, SCW, Record, cloud_manifest
 

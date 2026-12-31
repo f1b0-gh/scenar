@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .entra import START
+from .traces import Traces, write_traces
 
 NINE = START + 3600
 Text = Annotated[str, Field(pattern=r"^[a-zA-Z0-9._-]{1,96}$")]
@@ -399,15 +400,17 @@ def baseline() -> dict[str, dict]:
 
 
 def generate(seed: int, output: Path) -> None:
-    output.mkdir(mode=0o700, parents=True, exist_ok=False)
+    write_traces(output, "agent-itdr", seed)
+
+
+def render(seed: int, traces: Traces) -> None:
     rows = baseline()
 
     def write(name: str, records: list[dict]) -> None:
-        with (output / (name + ".jsonl")).open("x", encoding="utf-8") as file:
-            for row in records:
-                file.write(
-                    Observation.model_validate(row).model_dump_json(exclude_none=True) + "\n"
-                )
+        observations = [
+            Observation.model_validate(row).model_dump_json(exclude_none=True) for row in records
+        ]
+        traces.add(name, observations, [])
 
     def change(key: str, **fields: object) -> dict:
         row = deepcopy(rows[key])

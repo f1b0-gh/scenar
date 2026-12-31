@@ -92,3 +92,30 @@ def test_verified_pair_checks_all_exported_telemetry(tmp_path, monkeypatch, diff
     assert "50%" in result.stdout
     next(export.rglob("windows_event_security.xml")).write_text("<Events/>")
     assert check(export, "--run", run).returncode != 0
+
+
+def test_signal_rules_read_only_the_matched_public_session(tmp_path):
+    from tools.check_paired_export import signal_rules
+
+    rdp = logon("10", "10.44.20.10", second=30)
+    rdp["data"]["TargetLogonId"] = "0x10"
+    shell = process(
+        time="2026-01-01T12:01:50Z",
+        data={
+            "LogonId": "16",
+            "Image": r"C:\Windows\System32\cmd.exe",
+            "CommandLine": "cmd.exe /q",
+        },
+    )
+    other = process(data={**shell["data"], "LogonId": "0x11", "CommandLine": "cmd.exe /d"})
+    rows = [logon("3", "10.44.10.21"), logon("3", "10.44.20.10", "operator02", 20), rdp, other]
+    write_native(tmp_path / "ok", rows=[*rows, shell])
+    assert signal_rules(tmp_path / "ok") == {
+        "source_changed": True,
+        "autorun_disabled": False,
+        "recent_logon": True,
+        "majority": True,
+    }
+    write_native(tmp_path / "missing", rows=rows)
+    with pytest.raises(ValueError, match="shell"):
+        signal_rules(tmp_path / "missing")

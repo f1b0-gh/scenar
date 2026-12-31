@@ -11,7 +11,7 @@ from pydantic import Field
 from ..bundle import Model
 from ..generation import GenerationStatus
 from ..io import canonical, digest
-from ..lineage import Cohort, check_partitions
+from ..lineage import Cohort, SplitPolicy, check_partitions
 from ..replay import verify_bundle
 from .audit import collection_window
 from .matrix import _capture_digest, _telemetry, load_dataset
@@ -111,6 +111,7 @@ class SplitAssignment(Model):
 
 class SplitSpec(Model):
     schema_id: Literal["scenar/dataset-splits/v1"] = Field(alias="schema")
+    policy: SplitPolicy = "disjoint"
     assignments: list[SplitAssignment] = Field(min_length=1)
 
 
@@ -119,6 +120,7 @@ def validate_splits(value: dict) -> dict:
     by_run = {}
     seen = set()
     cohorts = []
+    family_seeds = {}
     for assignment in spec.assignments:
         run = Path(assignment.run).resolve()
         identity = (run, assignment.case_id)
@@ -135,6 +137,10 @@ def validate_splits(value: dict) -> dict:
             row = cases[assignment.case_id]
             if row.capture is None:
                 raise ValueError("Cannot assign an ungenerated capture to a split")
+            if spec.policy == "within_family":
+                key = (row.family, row.seed)
+                if family_seeds.setdefault(key, assignment.partition) != assignment.partition:
+                    raise ValueError("Related family and seed cross partitions")
             for block in row.time_blocks:
                 cohorts.append(
                     Cohort(
@@ -146,11 +152,11 @@ def validate_splits(value: dict) -> dict:
                         exposed=assignment.exposed,
                     )
                 )
-    check_partitions(cohorts)
+    check_partitions(cohorts, policy=spec.policy)
     return {
         "schema": "scenar/dataset-split-check/v1",
         "passed": True,
         "cases": len(spec.assignments),
         "datasets": len(by_run),
-        "policy": "disjoint capture, family, environment and UTC calendar days",
+        "policy": spec.policy,
     }

@@ -170,3 +170,51 @@ def test_splits_reject_failed_generation_even_when_native_directory_exists(tmp_p
     ]
     with pytest.raises(ValueError, match="ungenerated"):
         validate_splits({"schema": "scenar/dataset-splits/v1", "assignments": rows})
+
+
+def test_within_family_holdout_still_requires_independent_captures_environments_days_and_seeds(
+    tmp_path, monkeypatch
+):
+    lineage = module("lineage")
+    row = lineage.CaseLineage(
+        case_id="a",
+        capture="first",
+        family="inventory_archive",
+        environment="office",
+        time_blocks=["2024-05-27"],
+        variant="benign",
+        seed=9501,
+        visibility="complete",
+    )
+    second = row.model_copy(
+        update={
+            "case_id": "b",
+            "capture": "second",
+            "environment": "branch",
+            "time_blocks": ["2024-05-28"],
+            "seed": 9502,
+        }
+    )
+    report = lineage.DatasetLineage(
+        manifest_sha256="0" * 64, parent_sha256=None, cases=[row, second]
+    )
+    monkeypatch.setattr(lineage, "dataset_lineage", lambda run: report)
+    assignments = {
+        "schema": "scenar/dataset-splits/v1",
+        "assignments": [
+            {"run": str(tmp_path), "case_id": "a", "partition": "development", "exposed": True},
+            {"run": str(tmp_path), "case_id": "b", "partition": "test", "exposed": False},
+        ],
+    }
+    with pytest.raises(ValueError, match="family"):
+        lineage.validate_splits(assignments)
+    assignments["policy"] = "within_family"
+    assert lineage.validate_splits(assignments)["passed"]
+    for field in ("capture", "time_blocks", "environment", "seed"):
+        report.cases[1] = second.model_copy(update={field: getattr(row, field)})
+        with pytest.raises(ValueError, match=field.rstrip("s")):
+            lineage.validate_splits(assignments)
+    report.cases[1] = second
+    assignments["assignments"][1]["exposed"] = True
+    with pytest.raises(ValueError, match="exposed"):
+        lineage.validate_splits(assignments)

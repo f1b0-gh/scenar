@@ -9,7 +9,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from ..io import canonical, write_json
+from scenar.io import canonical, write_json
+
 from .bundle import PRIVATE, TRAIL, WITHDRAWAL, Record, cloud_manifest
 
 Dispatch = Callable[[Callable[[], str]], str]

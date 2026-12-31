@@ -37,7 +37,7 @@ def transform(native, settings, cutoff="2026-01-01T12:10:00Z", seed=17):
         scenario,
         settings,
         seed=seed,
-        cutoff=datetime.fromisoformat(cutoff.replace("Z", "+00:00")),
+        cutoff=datetime.fromisoformat(cutoff.replace("Z", "+00:00")) if cutoff else None,
     )
 
 
@@ -255,3 +255,34 @@ def test_visibility_receipt_rejects_integer_inclusion_even_after_rehash(tmp_path
     with pytest.raises(ValueError):
         export_public(run, tmp_path / "bad-export")
     assert not (tmp_path / "bad-export").exists()
+
+
+def test_complete_without_cutoff_keeps_unfinished_zeek_records_and_native_bytes(tmp_path):
+    native = write_native(tmp_path)
+    sensor = native / "data/sensor-1"
+    sensor.mkdir()
+    (sensor / "conn.json").write_bytes(b'{"ts":1767268860,"uid":"C1","conn_state":"S0"}\r\n')
+    (sensor / "dns.log").write_bytes(
+        b"#fields\tts\tuid\ttrans_id\trtt\r\n1767268860\tC2\t12\t-\r\n"
+    )
+    outputs, receipt = transform(native, VisibilitySettings(), cutoff=None)
+    assert receipt.cutoff_ns is None
+    assert receipt.output_hashes == receipt.source_hashes
+    assert all((native / k).read_bytes() == v for k, v in outputs.items())
+    zeek = [r for r in receipt.records if r.source_instance.startswith("zeek:")]
+    assert len(zeek) == 2
+    assert all(r.included and r.available_at_ns is None for r in zeek)
+
+
+def test_filtered_xml_preserves_surviving_native_event_bytes(tmp_path):
+    from tests.test_dataset_audit import process
+
+    native = write_native(tmp_path, rows=[process(), process(id="2", time="2026-01-01T12:15:00Z")])
+    path = next(native.rglob("*sysmon.xml"))
+    original = path.read_bytes().replace(
+        b"archive data.zip", b"<![CDATA[archive </Event> data.zip]]>"
+    )
+    path.write_bytes(original)
+    expected = original[: original.index(b"</Event><Event")] + b"</Event></Events>"
+    outputs, _ = transform(native, VisibilitySettings())
+    assert outputs[path.relative_to(native).as_posix()] == expected

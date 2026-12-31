@@ -1,13 +1,13 @@
-"""Check RDP address and source continuity on a balanced pair of public captures."""
+"""Check public RDP telemetry on matched controls or a balanced signal experiment."""
 
 import argparse
-from pathlib import Path
+import json
+from pathlib import Path, PureWindowsPath
 
-from scenar.evaluation.audit import address, read_records, timestamp
+from scenar.evaluation.audit import address, read_records, session, timestamp
 
 
-def rdp_identity(capture: Path) -> tuple[str, str, str]:
-    records, _ = read_records(capture)
+def rdp_context(records: list[dict]) -> tuple[dict, str, float]:
     logons = [
         row
         for row in records
@@ -38,7 +38,82 @@ def rdp_identity(capture: Path) -> tuple[str, str, str]:
     sources = [ip for time, ip in prior if time == latest]
     if len(sources) != 1 or not sources[0]:
         raise ValueError("Ambiguous or missing prior source for the RDP user")
-    return address(fields["IpAddress"]), user, address(sources[0])
+    return sessions[0], address(sources[0]), (instant - latest).total_seconds()
+
+
+def rdp_identity(capture: Path) -> tuple[str, str, str]:
+    records, _ = read_records(capture)
+    rdp, prior, _ = rdp_context(records)
+    fields = rdp["data"]
+    return address(fields["IpAddress"]), fields["TargetUserName"].casefold(), prior
+
+
+def signal_rules(capture: Path) -> dict[str, bool]:
+    """Only public observations are available to these rules."""
+    records, _ = read_records(capture)
+    rdp, prior, elapsed = rdp_context(records)
+    logon = session(rdp["data"].get("TargetLogonId", ""))
+    commands = []
+    for row in records:
+        if row["source"] != "sysmon" or row["event_id"] != 1:
+            continue
+        data = row["data"]
+        if (
+            row["host"].casefold() != rdp["host"].casefold()
+            or timestamp(row["time"]) < timestamp(rdp["time"])
+            or PureWindowsPath(data.get("Image", "")).name.casefold() != "cmd.exe"
+            or session(data.get("LogonId", "")) != logon
+        ):
+            continue
+        tokens = data.get("CommandLine", "").casefold().split()
+        if tokens and "/c" not in tokens:
+            commands.append(tokens)
+    if len(commands) != 1:
+        raise ValueError(
+            f"Expected one interactive shell for this RDP session, found {len(commands)}"
+        )
+    rules = {
+        "source_changed": address(rdp["data"]["IpAddress"]) != prior,
+        "autorun_disabled": "/d" in commands[0],
+        "recent_logon": elapsed < 100,
+    }
+    return {**rules, "majority": sum(rules.values()) >= 2}
+
+
+def score_signals(export: Path, run: Path) -> dict:
+    from scenar.datasets.matrix import load_dataset, verify_dataset_promotion
+    from scenar.datasets.views import VisibilityReceipt
+    from scenar.io import files
+    from scenar.replay import verify_bundle
+
+    manifest = verify_bundle(run)
+    plan = load_dataset(run)
+    spec = plan.spec
+    if (
+        not manifest.qualified
+        or spec.visibility_application != "derived"
+        or set(spec.variants) != {"signal_benign", "signal_malicious"}
+        or len(spec.visibility) != 1
+        or spec.visibility[0].mode != "complete"
+        or spec.visibility_cutoff is not None
+        or len(spec.seeds) != 8
+        or sorted(i % 8 for i in spec.seeds) != list(range(8))
+    ):
+        raise ValueError("Expected the qualified eight-seed signal experiment")
+    verify_dataset_promotion(run, manifest)
+    if files(export) != files(run / "public"):
+        raise ValueError("Export differs from the verified signal experiment")
+    predictions = {view.name: signal_rules(view) for view in export.iterdir()}
+    correct = {}
+    for case in plan.cases:
+        receipt = VisibilityReceipt.model_validate_json(
+            (run / "reports/visibility" / f"{case.id}.json").read_bytes()
+        )
+        for rule, predicted in predictions[receipt.view_id].items():
+            correct[rule] = correct.get(rule, 0) + int(
+                predicted == (case.variant == "signal_malicious")
+            )
+    return {"cases": len(plan.cases), "unique_views": len(predictions), "correct": correct}
 
 
 def paired_captures(export: Path, run: Path | None) -> list[Path]:
@@ -83,8 +158,18 @@ def main() -> None:
     parser.add_argument(
         "--run", type=Path, help="Verify pair membership against the private dataset"
     )
+    parser.add_argument(
+        "--signals",
+        action="store_true",
+        help="Score three individual rules and their majority vote",
+    )
     args = parser.parse_args()
     try:
+        if args.signals:
+            if args.run is None:
+                parser.error("--signals requires --run for scoring")
+            print(json.dumps(score_signals(args.export, args.run), sort_keys=True))
+            return
         left, right = map(rdp_identity, paired_captures(args.export, args.run))
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

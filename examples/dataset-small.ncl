@@ -2,7 +2,7 @@
 {
   schema = "scenar/dataset/v1",
   families = ["inventory_archive"],
-  variants = ["normal", "benign", "malicious", "mixed", "ambiguous"],
+  variants = ["normal", "benign", "malicious", "ambiguous", "benign_benign", "mixed", "mixed_reverse", "malicious_malicious"],
   sizes = ["small"],
   seeds = [9501],
   start = "2024-05-27T12:00:00Z",

@@ -1,5 +1,16 @@
 # Local cloud experiments
 
+The [scenar-cloud package](../packages/scenar-cloud) supplies the `cloud`
+and `itdr` commands. Development installs include it through `uv sync --locked`.
+The core wheel works independently. Install both wheels for cloud experiments
+and to verify or export their bundles.
+
+```sh
+uv build --wheel --out-dir dist
+uv build --package scenar-cloud --wheel --out-dir dist
+uv pip install dist/*.whl
+```
+
 Scenar can test an AWS role session against S3 in [Floci](#aws-sts-with-floci)
 or compare Scaleway IAM key inventories in [Mockway](#scaleway-iam-with-mockway).
 Both experiments use a simulated grant withdrawal. Neither connects to a real
@@ -21,6 +32,18 @@ Run the deterministic export generator in the Scenar checkout. Choose a new dire
 .venv/bin/scenar cloud entra --seed 17 --output .local/entra-cases
 ```
 
+Both synthetic generators produce experimental bundles. Keep `private/cloud.json`
+restricted. It maps case names to observations and retains approvals, mandates,
+trusted relationships and other policy context separately. Public JSONL files
+are named by their SHA-256 digest. Multiple cases can reference a single file
+when their only difference is private context. Verification reconstructs the
+inventory and exported bytes from the recorded experiment and seed.
+
+```sh
+.venv/bin/scenar verify .local/entra-cases
+.venv/bin/scenar export-public .local/entra-cases --output .local/entra-observations
+```
+
 The 15 Entra detection families include controls for stale policy, missing evidence, duplicate delivery, reordering and late arrival. Each input contains a neutral inventory snapshot and redacted lab projections. The first 240 seconds from Unix time 1800000000 form the replay interval. The expected matches live in the separate rule catalog. Changing the seed varies record identifiers.
 
 To generate the separate two-agent investigation, use a new output directory.
@@ -29,9 +52,9 @@ To generate the separate two-agent investigation, use a new output directory.
 .venv/bin/scenar cloud agent-itdr --seed 17 --output .local/agent-itdr
 ```
 
-The 41 JSONL traces include a shared blueprint, two inventory bindings, an administrator, a broker refusal and independent recorder, a direct Blob write and an earlier Graph request. Agent state and individual risk detections have separate revision histories. Seed 17 reproduces the shuffled delivery order. Expected results live in the separate rule catalog. These synthetic collector observations require no credentials.
+The 41 cases include a shared blueprint, two inventory bindings, an administrator, a broker refusal and independent recorder, a direct Blob write and an earlier Graph request. Agent state and individual risk detections have separate revision histories. Seed 17 reproduces the shuffled delivery order. Expected results live in the separate rule catalog. These synthetic collector observations require no credentials.
 
-The optional Blob experiment requires a separately provisioned Ladyness and GNAP lab. Set `ITDR_LAB` to the lab directory containing `with-tikv.sh`, and `ITDR_BRIDGE` to the Azure bridge executable. Use an isolated Linux Docker host with user namespaces enabled. Preload the Armite image pinned in `src/scenar/cloud/armite.py`. Point `TIKV_SERVER` and `PD_SERVER` at the local TiKV and PD executables. For an installed wheel, set `SCENAR_TOOLS` to this checkout's tools directory.
+The optional Blob experiment requires a separately provisioned Ladyness and GNAP lab. Set `ITDR_LAB` to the lab directory containing `with-tikv.sh`, and `ITDR_BRIDGE` to the Azure bridge executable. Use an isolated Linux Docker host with user namespaces enabled. Preload the Armite image pinned in `packages/scenar-cloud/src/scenar_cloud/armite.py`. Point `TIKV_SERVER` and `PD_SERVER` at the local TiKV and PD executables. For an installed wheel, set `SCENAR_TOOLS` to this checkout's tools directory.
 
 ```sh
 .venv/bin/scenar cloud azure-blob --seed 17 --output .local/azure-blob
@@ -69,7 +92,7 @@ now concern different sessions. Store expected detections separately from the
 trace and use only synthetic identifiers. Never put secrets into a scenario.
 
 The scenario reader accepts up to 64 ordered steps in a file of at most 128 KiB.
-See the [input model](../src/scenar/itdr.py) for supported operations and facts.
+See the [input model](../packages/scenar-cloud/src/scenar_cloud/itdr.py) for supported operations and facts.
 Use the cloud commands below for real requests to a local emulator.
 
 ### Simulate an authorization decision
@@ -283,7 +306,7 @@ without needing an emulator.
 
 ### Host-controlled dispatch in the AWS experiment
 
-An embedding lab can call `scenar.cloud.aws.generate(port, seed, output, dispatch=host)`.
+An embedding lab can call `scenar_cloud.aws.generate(port, seed, output, dispatch=host)`.
 The trusted Python callback receives a zero-argument function for the first selected
 object write. Invoke it once and return the exact acknowledged request ID. The callback
 may wait for an external withdrawal and denial before returning. A repeated write,

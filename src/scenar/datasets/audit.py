@@ -442,6 +442,21 @@ def audit_native(
         elif relation and relation.expectation_id not in matched:
             reason = "Required native relationship was not uniquely observed"
         else:
+            earliest, latest = -exp.tolerance_seconds, exp.tolerance_seconds
+            anchors = [instant]
+            if timing:
+                anchors = [_instant(e["time"]) + timing[1] for e in authored]
+                earliest, latest = -timing[2], timing[2]
+            elif (
+                exp.source == "security"
+                and exp.event_id == 4624
+                and exp.fields.get("LogonType") == "10"
+                and all(e.get("kind") == "rdp_session" for e in authored)
+            ):
+                # Schedule jitter applies to the request. Authentication follows
+                # transport negotiation and cannot precede the emitted request.
+                anchors = [_instant(e["time"]) for e in authored]
+                earliest, latest = 0, min(exp.tolerance_seconds, 10)
             for row in records:
                 if (
                     row["source"] != exp.source
@@ -450,14 +465,8 @@ def audit_native(
                 ):
                     continue
                 time = _instant(row["time"])
-                expected_times = (
-                    [(_instant(e["time"]) + timing[1], timing[2]) for e in authored]
-                    if timing
-                    else [(instant, exp.tolerance_seconds)]
-                )
                 if not start <= time <= end or not any(
-                    abs((time - target).total_seconds()) <= tolerance
-                    for target, tolerance in expected_times
+                    earliest <= (time - anchor).total_seconds() <= latest for anchor in anchors
                 ):
                     continue
                 if not all(

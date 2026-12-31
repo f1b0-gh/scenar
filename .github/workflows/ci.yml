@@ -27,8 +27,8 @@ jobs:
       - name: Lint and test
         run: |
           uv lock --check
-          uv run --locked ruff check src tests tools
-          uv run --locked ruff format --check src tests tools
+          uv run --locked ruff check src tests tools packages
+          uv run --locked ruff format --check src tests tools packages
           uv run --locked pytest -q -ra
       - name: Exercise local Scaleway IAM with Mockway
         if: matrix.python-version == '3.12'
@@ -51,6 +51,7 @@ jobs:
       - name: Build and inspect distributions
         run: |
           uv build
+          uv build --package scenar-cloud --out-dir "$RUNNER_TEMP/cloud-dist"
           uv run --locked python tools/check_release.py dist/*.tar.gz dist/*.whl --require-license
       - name: Exercise the installed wheel outside the source tree
         shell: bash
@@ -61,8 +62,13 @@ jobs:
           cd "$RUNNER_TEMP"
           unset PYTHONPATH
           "$RUNNER_TEMP/scenar-wheel/bin/scenar" --help
+          scenar-wheel/bin/python -c 'from importlib.util import find_spec; assert find_spec("scenar_cloud") is None'
           "$RUNNER_TEMP/scenar-wheel/bin/scenar" dataset prepare dataset-small.yaml --output prepared
           "$RUNNER_TEMP/scenar-wheel/bin/scenar" dataset inspect prepared
+          uv pip install --python scenar-wheel/bin/python cloud-dist/*.whl
+          scenar-wheel/bin/scenar cloud entra --seed 17 --output entra
+          scenar-wheel/bin/scenar verify entra
+          scenar-wheel/bin/scenar export-public entra --output observations
 
   native-pair:
     runs-on: ubuntu-24.04

@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Literal
+from xml.parsers import expat
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -34,10 +35,10 @@ class RecordReceipt(ReceiptModel):
 
 
 class VisibilityReceipt(ReceiptModel):
-    schema_version: Literal["scenar/visibility-receipt/v1"] = "scenar/visibility-receipt/v1"
+    schema_version: Literal["scenar/visibility-receipt/v2"] = "scenar/visibility-receipt/v2"
     settings: VisibilitySettings
     seed: int = Field(ge=0, le=2**64 - 1)
-    cutoff_ns: int
+    cutoff_ns: int | None
     source_hashes: dict[str, str]
     output_hashes: dict[str, str]
     records: list[RecordReceipt]
@@ -77,13 +78,44 @@ def _zeek_ns(value: str | Decimal | int) -> int:
     return whole
 
 
+def _without_events(raw: bytes, removed: set[int]) -> bytes:
+    """Drop whole direct children while preserving native prefixes and payload bytes."""
+    if not removed:
+        return raw
+    parser = expat.ParserCreate()
+    depth = index = start = cursor = 0
+    kept = bytearray()
+
+    def opened(_tag: str, _attrs: dict[str, str]) -> None:
+        nonlocal depth, start
+        if depth == 1:
+            start = parser.CurrentByteIndex
+        depth += 1
+
+    def closed(_tag: str) -> None:
+        nonlocal depth, index, cursor
+        depth -= 1
+        if depth == 1:
+            if index in removed:
+                kept.extend(raw[cursor:start])
+                # A validated Event has a System child and an explicit end tag.
+                cursor = raw.index(b">", parser.CurrentByteIndex) + 1
+            index += 1
+
+    parser.StartElementHandler = opened
+    parser.EndElementHandler = closed
+    parser.Parse(raw, True)
+    kept.extend(raw[cursor:])
+    return bytes(kept)
+
+
 def derive_view(
     native: Path,
     scenario: dict,
     settings: VisibilitySettings,
     *,
     seed: int,
-    cutoff: datetime,
+    cutoff: datetime | None = None,
 ) -> tuple[dict[str, bytes], VisibilityReceipt]:
     """Filter XML/Zeek records; never modify native input or infer private action labels."""
     settings = VisibilitySettings.model_validate(settings.model_dump())
@@ -107,7 +139,9 @@ def derive_view(
             for s in sources
             if s.split(":")[1] in owners and s.split(":")[0] in {"sysmon", "windows_security"}
         }
-    cutoff_ns = instant_ns(cutoff)
+    if settings.mode == "delayed" and cutoff is None:
+        raise ValueError("Delayed visibility requires an as-of cutoff")
+    cutoff_ns = instant_ns(cutoff) if cutoff is not None else None
     inventory = {
         n: sha
         for n, sha in files(native).items()
@@ -136,7 +170,7 @@ def derive_view(
                 numerator, denominator = Decimal(str(settings.probability)).as_integer_ratio()
                 if draw * denominator < numerator * 2**256:
                     reason = "lost"
-        if reason == "collected":
+        if reason == "collected" and cutoff_ns is not None:
             if available is None:
                 reason = "availability_unknown"
             elif available > cutoff_ns:
@@ -181,7 +215,7 @@ def derive_view(
         path = native / name
         if path.suffix == ".xml":
             raw = path.read_bytes()
-            if b"<!DOCTYPE" in raw.upper() or b"<!ENTITY" in raw.upper():
+            if b"\x00" in raw or b"<!DOCTYPE" in raw.upper() or b"<!ENTITY" in raw.upper():
                 raise ValueError("Unsupported native XML declaration")
             try:
                 root = ET.fromstring(raw)
@@ -190,7 +224,8 @@ def derive_view(
             if root.tag != "Events":
                 raise ValueError("Expected native Events XML container")
             family = "sysmon" if path.name == "windows_event_sysmon.xml" else "windows_security"
-            for event in list(root):
+            removed = set()
+            for index, event in enumerate(root):
                 if event.tag != NS + "Event":
                     raise ValueError("Unsupported native XML record")
                 system = event.find(NS + "System")
@@ -203,14 +238,14 @@ def derive_view(
                     raise ValueError("Missing native XML identity or timestamp")
                 source = source_for(family, host)
                 if not collect(name, record, source, instant_ns(time.attrib["SystemTime"])):
-                    root.remove(event)
-            outputs[name] = ET.tostring(root, encoding="utf-8") + b"\n"
+                    removed.add(index)
+            outputs[name] = _without_events(raw, removed)
         else:
             source = source_for("zeek", path.parent.name)
             kept = []
             fields = None
             separator = "\t"
-            for line in path.read_text().splitlines(keepends=True):
+            for line in path.read_bytes().decode("utf-8").splitlines(keepends=True):
                 if line.startswith("#separator "):
                     separator = bytes(line.strip().split(" ", 1)[1], "ascii").decode(
                         "unicode_escape"

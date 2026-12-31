@@ -21,12 +21,28 @@ prove credentials were extracted. TLS contacts do not prove commands were receiv
 Persistent-connection and DNS-tunnel C2 are not claimed by these recipes.
 
 Every family supports `normal`, `benign`, `malicious`, `mixed` and `ambiguous`.
-`normal` contains scheduled routine activity and background only. Benign/malicious
-controls keep neutral tools, commands and names while changing remote-session
-source provenance. This is a controlled intervention, not a rule that a particular
-source host proves compromise. `mixed` places both focal workflows in the same
-environment. `ambiguous` preserves the benign authored Forge scenario with unknown
-focal intent, explicitly retaining the limits of what observations can establish.
+`normal` contains scheduled routine activity and background only. For a given
+family, environment, seed and configuration, the `benign`, `malicious` and
+`ambiguous` controls send identical scenarios to EvidenceForge. Private labels
+mark the focal workflow as authorized, unauthorized or unknown. A seed can
+change the operator, RDP source, earlier network logons, schedule and shell
+options. Either operator can switch sources or return from the same address.
+`mixed` includes both intent labels and varies their order with the seed.
+
+Use the controls to test whether a detector infers authorization from
+telemetry alone. Score observable behavior against the native effects.
+An authorization decision requires separate context, such as the scoped
+approvals available to the [investigation pack](reference-tools.md).
+Keep matched cases together when splitting data. Count shared captures once
+when reporting independent observations.
+
+The [public pair check](../tools/check_paired_export.py) compares the RDP
+address, user and last preceding network logon source for that user on FILE-01.
+For the balanced LSASS pair a rule restricted to these fields can classify
+at most one of the two cases correctly. The optional `--run` argument verifies
+case membership against a private dataset and checks that every public file
+matches byte for byte between both controls. Supply it when two
+cases share a single exported capture. Keep that run directory private.
 
 Routine cycles add sessions, administration, backups and unusual legitimate
 diagnostics. Their explicit authored labels remain private. Unindexed baseline
@@ -86,9 +102,17 @@ uv run --locked scenar dataset schema visibility
 uv run --locked scenar dataset schema expectations
 ```
 
-[dataset-matrix.yaml](../examples/dataset-matrix.yaml) expands to **480 slots**:
-all families, intent variants, sizes, visibility modes and four C2 patterns. It is
-an explicit coverage matrix, not a cheap smoke test. Preparing it does not run it.
+[dataset-matrix.yaml](../examples/dataset-matrix.yaml) expands to **480 slots**
+across families, variants, sizes, visibility and four C2 patterns. It uses
+`visibility_application: derived` so all 120 missing-endpoint cases audit
+the original FILE-01 effects before removing its Windows records. Backend
+loss experiments that suppress required evidence remain diagnostic.
+
+YAML mapping keys must be unique. Use timezone-aware ISO timestamps for
+`start` and `visibility_cutoff`. Dataset settings have microsecond precision.
+Scenar rejects finer values that would change the requested instant. Native
+record timestamps retain their original precision.
+
 Select a bounded matrix appropriate for available time before generation.
 
 The same API is available in Python:
@@ -271,7 +295,10 @@ Supply every case of every referenced run exactly once, using actual IDs from
 whether a person has already seen a capture. Exposed data cannot be a test holdout.
 The conservative policy rejects shared capture, family, environment **or UTC day**
 across development/test. It does not automatically split a matrix or infer
-statistical independence. An unknown or ungenerated case is rejected.
+statistical independence. Split assignments require successful
+generation, backend acceptance and native telemetry in a supported public format.
+An empty attempt directory cannot establish a capture. Split validation checks
+independence separately from publication qualification.
 
 ## Preflight and measured runtime history
 
@@ -286,7 +313,7 @@ Preflight is read-only: selected backend pin, uv availability, the backend's
 existing `.venv` interpreter/import, supported spool ancestry checks and writable
 output/free space. It reports unknown checks explicitly and returns nonzero unless
 all checks pass. It does not install the backend environment, alter permissions or
-predict generation success. For EvidenceForge behavior revisions 162, 586 and 638 on
+predict generation success. For EvidenceForge behavior revisions 162, 586, 638 and 697 on
 POSIX, existing spool ancestors must be directories owned by root or the
 effective user. Group- or world-writable ancestors require the sticky bit.
 Other revisions and platforms report unknown spool readiness. Set

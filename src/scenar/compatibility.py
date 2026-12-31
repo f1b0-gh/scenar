@@ -4,7 +4,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from .backend import compare_backends, inspect_backend
+from .backend import backend_environment, compare_backends, inspect_backend
 from .io import write_json
 from .runner import prepare_run, run_all
 
@@ -14,6 +14,7 @@ def export_schema(checkout: Path) -> dict:
     process = subprocess.run(
         ["uv", "run", "--locked", "--project", str(checkout), "python", "-c", code],
         cwd=checkout,
+        env=backend_environment(),
         capture_output=True,
         text=True,
         timeout=120,

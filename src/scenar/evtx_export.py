@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from .backend import BackendIdentity, backend_command
+from .backend import BackendIdentity, backend_command, backend_environment
 from .bundle import Artifact, Model
 from .io import digest
 
@@ -51,13 +51,11 @@ def run_encoder_command(
 
 def encode_windows(source: Path, output: Path, backend: Path, timeout: float) -> None:
     """Run the external writer; never import EvidenceForge into Scenar's runtime."""
-    environment = os.environ.copy()
-    environment.pop("UV_PROJECT_ENVIRONMENT", None)
     run_encoder_command(
         backend_command(backend, "export-evtx", str(source.resolve()), str(output.resolve())),
         cwd=backend,
         timeout=timeout,
-        env=environment,
+        env=backend_environment(),
     )
     if output.is_symlink():
         raise ValueError("Symlink in encoder output")

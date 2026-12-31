@@ -25,7 +25,7 @@ git submodule update --init vendor/evidenceforge
 uv sync --locked
 scratch=$(mktemp -d)
 export SCENAR_EVIDENCEFORGE="$PWD/vendor/evidenceforge"
-export UV_PROJECT_ENVIRONMENT="$scratch/backend-env"
+unset UV_PROJECT_ENVIRONMENT
 export EFORGE_SPOOL_DIR="$scratch/spool"
 mkdir -m 700 "$EFORGE_SPOOL_DIR"
 uv sync --locked --project "$SCENAR_EVIDENCEFORGE"
@@ -38,14 +38,14 @@ uv sync --locked --project "$SCENAR_EVIDENCEFORGE"
 .venv/bin/scenar export-public "$scratch/dataset" --output "$scratch/public"
 ```
 
-Both fixed-seed LSASS cases passed backend acceptance and native audit.
+In the [recorded 3.0.0 run](qualification.json), both original LSASS cases passed backend acceptance and native audit.
 The release checkout verified 182 files in its LSASS bundle. Its 16-file public export included
 38 Sysmon process-access events, 14 targeting LSASS. In the investigation
 pack, all four fixed scenarios validated and then failed in the generator
 with exit 21 during RDP teardown. A direct `eforge generate` run reproduced
 the error outside Scenar. The development workspace verified 184 files in its
 LSASS bundle and 352 files in its RDP diagnostic bundle. Those retained manifests include the
-development workspace's maturity field. The default generation pin remains 2.1.2. See the
+development workspace's maturity field. The default generation pin now selects [3.2.0](../docs/evidenceforge-sync.md#active-pin). See the
 [qualification record](qualification.json) and the
 [Studio visualizer guide](../docs/evidenceforge-sync.md#studio-network-visualizer-in-v300).
 

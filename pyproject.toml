@@ -24,7 +24,7 @@ build-backend = "hatchling.build"
 include = [
     "/src/scenar", "/tests", "/tools", "/examples", "/lib", "/procedures",
     "/generated", "/scenarios", "/packs", "/toolchains", "/docs", "/skills", "/.github",
-    "/README.md", "/ACKNOWLEDGEMENTS.md", "/CONTRIBUTING.md", "/LICENSE",
+    "/README.md", "/ARCHITECTURE.md", "/ACKNOWLEDGEMENTS.md", "/CONTRIBUTING.md", "/LICENSE",
     "/AGENTS.md", "/pyproject.toml", "/uv.lock", "/compose.yaml",
     "/.env.example", "/scenar", "/lookout-scenar",
 ]

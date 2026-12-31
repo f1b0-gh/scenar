@@ -141,3 +141,32 @@ def test_real_recipe_duration_window_supports_lineage_and_derived_cutoff(tmp_pat
     assert all((run / "reports/visibility" / f"{c.id}.json").exists() for c in plan.cases)
     lineage = module("lineage").dataset_lineage(run)
     assert all(c.time_blocks == ["2024-05-27"] for c in lineage.cases)
+
+
+def test_splits_reject_failed_generation_even_when_native_directory_exists(tmp_path):
+    from scenar.datasets.lineage import validate_splits
+    from scenar.datasets.matrix import run_dataset
+    from tests.test_datasets import prepare
+
+    run, backend, plan = prepare(tmp_path)
+
+    def fail_after_mkdir(root, *args):
+        if args[0] == "generate":
+            target = args[args.index("--output") + 1]
+            return [
+                sys.executable,
+                "-c",
+                "import sys, pathlib; pathlib.Path(sys.argv[1]).mkdir(); sys.exit(7)",
+                target,
+            ]
+        return generation_backend()(root, *args)
+
+    report = run_dataset(run, backend=backend, command_factory=fail_after_mkdir)
+    assert report["generated"] == 0
+    assert all((run / "private/attempts" / c.id / "private/native").is_dir() for c in plan.cases)
+    rows = [
+        {"run": str(run), "case_id": c.id, "partition": "test", "exposed": False}
+        for c in plan.cases
+    ]
+    with pytest.raises(ValueError, match="ungenerated"):
+        validate_splits({"schema": "scenar/dataset-splits/v1", "assignments": rows})

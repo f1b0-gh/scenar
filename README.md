@@ -1,10 +1,8 @@
 # Scenar
 
-Scenar turns scenarios into reproducible synthetic security datasets. It runs
-EvidenceForge, audits the events and exports observations separately from
-private ground truth. These instructions describe the [source distribution on main](https://github.com/f1b0-gh/scenar/tree/main).
-
-[Architecture](ARCHITECTURE.md)
+An authorized inventory job and an intrusion can both create the same archive.
+Scenar generates synthetic security logs, checks that the expected events appeared
+and separates the observations from private authorization labels.
 
 - **Controlled datasets:** reusable families, benign/malicious controls, routine
   activity, environment sizes and configurable telemetry visibility.
@@ -33,12 +31,11 @@ managed environment and records the exact backend identity used for each run.
 | EvidenceForge | Scenario validation, telemetry generation and backend quality reports |
 | Scenar | Scenario authoring, dataset matrices, seeds, execution/resume, native evidence audits, ground truth, visibility, provenance and exports |
 
-Dataset qualification requires both EvidenceForge's acceptance verdict and
-Scenar's audit of the emitted evidence. Scenar pins the official EvidenceForge
-v3.0.0 release, with Studio's network visualizer, as a Git submodule.
-EvidenceForge runs in its own environment. See the [vendor guide](vendor/README.md)
-for the release identity and the [backend setup](docs/evidenceforge-sync.md)
-for Scenar's generation pin.
+A dataset qualifies when EvidenceForge accepts the output and Scenar verifies
+the expected events in the native records. The default engine is the
+[public 3.2.0 commit](docs/evidenceforge-sync.md#active-pin). The
+[3.0.0 submodule](vendor/README.md) remains available for compatibility checks.
+See [how a capture reaches the public export](ARCHITECTURE.md).
 
 The integration boundary is **Scenar → normalization pipeline → Detect**.
 Scenar exports telemetry in its generated formats. Normalization and detector
@@ -46,51 +43,48 @@ runtime are outside this repository; neither is required to generate or export d
 
 ## Quick start
 
-Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/). Nickel and Docker
-are optional. From a source checkout:
+With Python 3.12+ and uv, prepare two synthetic process-access cases from the
+Scenar repository root. Preparation only writes a private plan. Choose fresh paths
+and keep the run directory private because it contains the answer key.
 
 ```sh
 uv sync --locked
-uv run --locked scenar --help
-
-# Prepare and inspect a small matrix without generating telemetry.
-uv run --locked scenar dataset prepare examples/dataset-small.yaml --output runs/small
-uv run --locked scenar dataset inspect runs/small
-
-# Select a compatible EvidenceForge checkout, then check and run it.
-export SCENAR_EVIDENCEFORGE=/path/to/EvidenceForge
-uv run --locked scenar dataset preflight runs/small
-uv run --locked scenar dataset run runs/small
-
-# Export observations only, after checking the generated dataset.
-uv run --locked scenar export-public runs/small --output exports/small
+uv run --locked scenar dataset prepare examples/dataset-lsass.yaml --output runs/lsass
+uv run --locked scenar dataset inspect runs/lsass
 ```
 
-The default generation pin selects EvidenceForge 2.1.2, behavior revision 162.
-To run the paired LSASS dataset with the vendored 3.0.0 release instead, use a
-new output directory and select the release pin during preparation.
+Look for `"planned": 2` and the variants `benign` and `malicious`. To generate
+logs on Linux, clone the pinned backend into a new sibling directory and install
+its locked dependencies. The two cases can take several minutes.
 
 ```sh
-git submodule update --init vendor/evidenceforge
-export SCENAR_EVIDENCEFORGE="$PWD/vendor/evidenceforge"
+git clone https://github.com/Cisco-Talos/EvidenceForge.git ../scenar-eforge
+export SCENAR_EVIDENCEFORGE="$(cd ../scenar-eforge && pwd)"
+git -C "$SCENAR_EVIDENCEFORGE" checkout --detach 51a4bef15f9016999a1f38ebd429976e7b7e9686
 uv sync --locked --project "$SCENAR_EVIDENCEFORGE"
-uv run --locked scenar dataset prepare examples/dataset-lsass.yaml --output runs/lsass-v3 \
-  --pin toolchains/evidenceforge-vendored.json
-uv run --locked scenar dataset run runs/lsass-v3
+uv run --locked scenar dataset preflight runs/lsass
+uv run --locked scenar dataset run runs/lsass
+uv run --locked scenar verify runs/lsass
+uv run --locked scenar export-public runs/lsass --output exports/lsass
+uv run --locked python tools/check_paired_export.py exports/lsass --run runs/lsass
 ```
 
-The investigation pack can stop during RDP teardown on 3.0.0. [Backend qualification](docs/evidenceforge-sync.md#active-pin)
+Check for two qualified cases before sharing only `exports/lsass`. Both cases
+use the same authored activity with different private authorization labels.
+The check compares each remote user's earlier network logon and RDP source,
+then verifies that all public telemetry matches byte for byte. Captures with
+the same native digest share one public directory. These controls test what a
+detector can infer about authorization from the same activity.
 
-After stopping an interrupted run, reuse verified captures in a new run:
+To measure which actions an investigator escalates, clears or leaves unresolved,
+[generate the investigation pack](docs/evidenceforge-sync.md#check-the-investigation-workflows)
+and [grade decisions](docs/reference-tools.md#grade-investigation-decisions).
+The pack varies which approvals arrive by the decision deadline.
 
-```sh
-uv run --locked scenar dataset resume runs/small --output runs/retry
-```
-
-Output directories must be new. Failed or unqualified attempts remain inspectable;
-only fully qualified datasets can advance the normal publication pointer.
-The full bundle contains private truth: distribute only an explicit public export
-to consumers that must not see labels or authoring state.
+Use the [five inventory cases](docs/data-generation.md#prepare-inspect-and-generate)
+to explore routine activity, mixed intent and ambiguous authorization.
+[Resume an interrupted run](docs/data-generation.md#resume-without-losing-previous-attempts)
+in a fresh directory. Failed attempts remain inspectable.
 
 ## Documentation
 

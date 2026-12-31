@@ -21,7 +21,10 @@ The normal suite uses controlled backend processes and native fixtures. It does 
 require a sibling checkout, running EvidenceForge, Docker or Nickel.
 Optional tests skip unless their explicit prerequisite is provided.
 
-Read [the Python guide](skills/python/SKILL.md) before implementation or review.
+Before implementation or review, read the Python guide in `../skills-dev` and
+[Scenar's Python guidelines](skills/python/SKILL.md). The [shared skills list](AGENTS.md#shared-skills)
+gives the paths for Python, uv and Ruff.
+
 Use versioned Pydantic contracts and preserve strict acceptance flags, integer time
 units, failed attempts, and public/private boundaries. Never change imported source
 provenance to hide a modification.
@@ -40,7 +43,10 @@ a fresh native verification result.
 
 [Native host smoke checks](docs/data-generation.md#fresh-native-host-smoke-checks)
 use a compatible pinned backend and a separate trusted runner. They do not run
-untrusted pull-request code. Core CI runs on hosted runners without secrets.
+untrusted pull-request code. A separate [hosted job](.github/workflows/ci.yml)
+checks the public default on pushes and pull requests. It generates and audits
+the [LSASS pair](examples/dataset-lsass.yaml), verifies the bundle and checks the
+public RDP logons without credentials or a storage service.
 
 ## Before a release
 

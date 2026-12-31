@@ -5,6 +5,7 @@ from typing import Literal, Self
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 Status = Literal["benign", "actionable", "unknown"]
+Decision = Literal["clear", "escalate", "unresolved"]
 Action = Literal["inventory", "archive"]
 Policy = Literal[
     "alert_only",
@@ -139,7 +140,7 @@ class Result(Model):
     policy: Policy
     budget: int = Field(ge=0, strict=True)
     candidates: list[str]
-    decisions: dict[str, Literal["clear", "escalate", "unresolved"]]
+    decisions: dict[str, Decision]
     groups: list[list[str]]
     trace: list[Receipt]
     scanned_records: int = Field(ge=0)

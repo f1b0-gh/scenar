@@ -57,26 +57,18 @@ def test_role_based_environment_has_no_dangling_references(size, hosts, users):
 
 
 @pytest.mark.parametrize("family", FAMILIES)
-def test_pairs_keep_tools_paths_and_identifiers_neutral_and_ambiguity_explicit(family):
+def test_authorization_changes_private_labels_only(family):
     benign = build_recipe(family, "benign", "small", start=START)
     malicious = build_recipe(family, "malicious", "small", start=START)
     ambiguous = build_recipe(family, "ambiguous", "small", start=START)
     assert benign.document.evidenceforge == ambiguous.document.evidenceforge
-    assert benign.document.evidenceforge != malicious.document.evidenceforge
-    left = authored_events(benign.document.evidenceforge)
-    right = authored_events(malicious.document.evidenceforge)
-    assert left.keys() == right.keys()
-    for key in left:
-        for field in (
-            "process_name",
-            "command_line",
-            "task_name",
-            "service_name",
-            "target_process",
-            "dst_ip",
-        ):
-            assert left[key].get(field) == right[key].get(field)
-    assert ambiguous.metadata["observation_equivalence"] == "benign_recipe_only"
+    assert benign.document.evidenceforge == malicious.document.evidenceforge
+    assert benign.expectations == malicious.expectations == ambiguous.expectations
+    assert benign.document.ground_truth.labels["w00-0#0"].intent == "benign"
+    assert malicious.document.ground_truth.labels["w00-0#0"].intent == "malicious"
+    assert ambiguous.document.ground_truth.labels["w00-0#0"].intent == "unknown"
+    for recipe in (benign, malicious, ambiguous):
+        assert recipe.metadata["observation_equivalence"] == "matched_authorization_controls"
 
 
 def test_routine_cycles_schedule_sessions_admin_backup_and_unusual_legitimate_work():
@@ -144,3 +136,35 @@ def test_overfull_routine_schedule_reserves_room_for_native_timestamp_jitter():
         build_recipe(
             "remote_access", "normal", "small", start=START, duration_minutes=10, routine_cycles=5
         )
+
+
+@pytest.mark.parametrize("family", FAMILIES)
+def test_source_switches_vary_across_seeds_and_never_with_intent(family):
+    for size in ("small", "medium", "large"):
+        switches = set()
+        for seed in range(9501, 9509):
+            benign, malicious = [
+                build_recipe(family, v, size, start=START, seed=seed)
+                for v in ("benign", "malicious")
+            ]
+            assert benign.document.evidenceforge == malicious.document.evidenceforge
+            steps = benign.document.evidenceforge["storyline"]
+            remote = next(s for s in steps if s["id"] == "w00-0")
+            (prior,) = [
+                s
+                for s in steps
+                if s["id"].startswith("w00-context-") and s["actor"] == remote["actor"]
+            ]
+            switches.add(prior["events"][0]["source_ip"] != remote["events"][0]["source_ip"])
+        assert switches == {True, False}
+
+
+def test_mixed_intent_order_varies_with_seed():
+    first = set()
+    for seed in range(8):
+        recipe = build_recipe("remote_access", "mixed", "small", start=START, seed=seed)
+        labels = recipe.document.ground_truth.labels
+        a, b = labels["w00-0#0"].intent, labels["w01-0#0"].intent
+        assert {a, b} == {"benign", "malicious"}
+        first.add(a)
+    assert first == {"benign", "malicious"}

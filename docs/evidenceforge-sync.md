@@ -4,10 +4,8 @@ Scenar uses an external EvidenceForge checkout. Set its location with
 `SCENAR_EVIDENCEFORGE` or a command's `--backend` option. Scenar does not install or
 patch the backend.
 
-Run `git submodule update --init vendor/evidenceforge` to check out the
-official v3.0.0 release at the commit pinned by Scenar. The vendor guide
-records the release identity and the commands for running the paired LSASS
-qualification in an isolated environment. [Source provenance and setup](../vendor/README.md)
+Follow the [quick start](../README.md#quick-start) to install the public default.
+For the older Studio release, use the [submodule guide](../vendor/README.md).
 
 EvidenceForge validates scenarios, generates telemetry and produces backend quality
 reports. Scenar invokes these stages through `uv run --locked --project CHECKOUT
@@ -18,23 +16,23 @@ acceptance and the native audit must pass for dataset qualification.
 
 ## Active pin
 
-The same identity is retained in `toolchains/evidenceforge.json` for review and
-`src/scenar/resources/evidenceforge.json` for installed commands:
+The [reviewable pin](../toolchains/evidenceforge.json) and
+[installed pin](../src/scenar/resources/evidenceforge.json) select
+[EvidenceForge 3.2.0 at 51a4bef](https://github.com/Cisco-Talos/EvidenceForge/commit/51a4bef15f9016999a1f38ebd429976e7b7e9686),
+behavior revision 697. Scenar checks the full Git commit, source digest,
+package version, behavior revision and lockfile digest. Keep the Git metadata.
+An exported source tree has no commit identity. Old frozen plans still require
+their recorded engine, including the earlier unverified 2.1.2 snapshot.
 
-- EvidenceForge package version: `2.1.2`.
-- Generation behavior revision: `162`.
-- Source and dependency-lock SHA-256 digests.
-- `revision: null` and `upstream_verified: false`.
+Run `uv sync --locked --project "$SCENAR_EVIDENCEFORGE"` with
+`UV_PROJECT_ENVIRONMENT` unset to create the backend's own `.venv`.
+Scenar clears this override in backend subprocesses so uv cannot synchronize
+the generator into Scenar's selected environment.
 
-This is an inspected source snapshot, not a verified pristine upstream revision.
-An arbitrary checkout with the same package version is not sufficient. The exact
-digests in the pin are authoritative.
-
-The vendored 3.0.0 release has behavior revision 638. In the investigation
-pack, the generator can exit 21 when closing the target RDP logon session
-while child processes are active. This reproduces the failure seen on rc4.
-Use `--pin toolchains/evidenceforge-vendored.json` during preparation to
-select 3.0.0 explicitly. [Release qualification](../vendor/qualification.json)
+The vendored 3.0.0 release has behavior revision 638. Use
+`--pin toolchains/evidenceforge-vendored.json` during preparation to select it.
+The [historical qualification](../vendor/qualification.json) covers the earlier
+investigation recipe. Prepare new inputs to use the current workflow shell.
 
 `inspect_backend` hashes `src/evidenceforge`, the command implementation,
 `pyproject.toml`, `uv.lock` and any `examples/` tree included by the backend
@@ -87,6 +85,41 @@ from the upstream Python and npm lockfiles, using Node.js 24.22.1 for the
 renderer. The dataset steps check preflight, generate and audit both LSASS
 cases, verify the bundle and run the public export. [Release workflow](../.github/workflows/evidenceforge-vendored.yml)
 
+## Check the investigation workflows
+
+The original `cmd.exe /k` parent received a finite lifetime from the 3.2.0
+storyline scheduler. Its pending close conflicted with RDP teardown and
+generation exited 21. The [investigation pack](../packs/investigation-episodes/README.md)
+now models a persistent inventory batch job. Its shell remains available to
+the discovery and archive processes until session teardown. Scenar renders
+the command as telemetry and never invokes the batch file.
+
+Run all six investigation families against the active pin in a fresh directory.
+Omitting `--family` includes both seeds for each family.
+
+```sh
+uv run --locked scenar prepare investigation-episodes --output runs/investigation-check \
+  --stage-timeout-seconds 1800
+uv run --locked scenar run runs/investigation-check
+uv run --locked scenar verify runs/investigation-check
+uv run --locked scenar grade-investigation runs/investigation-check > runs/scores.json
+```
+
+Check `reports/summary.json` for `execution_complete`. This requires backend
+acceptance and native qualification of all 12 captures, plus all 576 reference
+comparisons. The [core workflow](../.github/workflows/ci.yml) also checks for
+eight distinct public feeds and verifies that the
+[48 score rows](reference-tools.md#grade-investigation-decisions) include every
+adjudicated action. The separate backend compatibility check below
+retains its four-case sample.
+
+An RDP connection can take several seconds to reach authentication. For
+EvidenceForge truth schema 5, Scenar matches the session intent and storyline
+to a single successful type-10 logon in `GROUND_TRUTH_EVENTS.jsonl`. It
+checks the account, target, source address and logon ID against Windows event
+4624. The five-second clock tolerance starts at authentication. Older captures
+without this ledger retain the original comparison to the authored start.
+
 ## Compare backends
 
 ```sh
@@ -97,9 +130,8 @@ scenar backend compare /path/to/candidate --backend /path/to/active \
 scenar backend schema --backend /path/to/candidate > checks/candidate-schema.json
 ```
 
-To reproduce the four release cases without an active checkout, run the same
-families and seeds against the vendored backend. `scenar run` writes a report
-even when generation fails.
+To compare the same families and seeds against the vendored backend, prepare
+them with the release pin. `scenar run` writes a report even when generation fails.
 
 ```sh
 export SCENAR_EVIDENCEFORGE="$PWD/vendor/evidenceforge"
@@ -123,7 +155,7 @@ synchronization or pin update runs in the background.
 
 ## Nickel contracts
 
-`generated/ef_events.ncl` supplies the default authoring contracts.
+`generated/ef_events.ncl` supplies the 3.2.0 authoring contracts.
 `generated/ef_events_v3.ncl` exposes the 3.0.0 `EventSpec` contract
 and event type list for Nickel authors targeting 3.0.0. Nickel checks
 supported scalar/event shapes. Nullable unions, nested references and unsupported

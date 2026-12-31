@@ -5,6 +5,28 @@ from scenar.runner import load_protocol, prepare_run, run_all
 from tests.test_backend import checkout
 
 
+def test_investigation_shells_outlive_their_jobs_and_preserve_parent_groups(tmp_path):
+    import json
+
+    root = checkout(tmp_path / "backend")
+    run = tmp_path / "run"
+    protocol = prepare_run("investigation-episodes", run, backend=root, pin=inspect_backend(root))
+    for case in protocol.cases:
+        steps = json.loads((run / case.scenario).read_bytes())["storyline"]
+        events = {step["id"]: step["events"][0] for step in steps}
+        shells = {key for key in events if key.startswith("shell-")}
+        expected = 1 if case.family == "independent_shared_parent" else len(case.audits)
+        assert len(shells) == expected
+        for key in shells:
+            assert events[key]["command_line"].endswith(" --keep-alive")
+            assert events[key]["process_ref"] == key
+        for index, audit in enumerate(case.audits):
+            parent = "shell-0" if case.family == "independent_shared_parent" else f"shell-{index}"
+            children = [events[f"{kind}-{index}"] for kind in ("discover", "archive")]
+            assert all(child["parent_ref"] == parent for child in children)
+            assert [child["command_line"] for child in children] == audit.required_commands
+
+
 def test_prepare_freezes_inputs_and_refuses_overwrite(tmp_path):
     root = checkout(tmp_path / "backend")
     run = tmp_path / "run"
@@ -113,3 +135,20 @@ def test_interrupt_stops_backend_descendant_writes(tmp_path):
                 os.kill(int(child_pid.read_text()), signal.SIGKILL)
             except ProcessLookupError:
                 pass
+
+
+def test_approval_and_episode_labels_cannot_change_investigation_generation(tmp_path):
+    root = checkout(tmp_path / "backend")
+    protocol = prepare_run(
+        "investigation-episodes", tmp_path / "run", backend=root, pin=inspect_backend(root)
+    )
+    cases = {(c.family, c.seed): c for c in protocol.cases}
+    assert len(cases) == len(protocol.cases) == 12
+    for seed in (9501, 9502):
+        for left, right in (("benign_only", "unauthorized"), ("mixed", "independent_job_shells")):
+            a, b = cases[left, seed], cases[right, seed]
+            assert a.private.episodes != b.private.episodes
+            assert a.approvals != b.approvals
+            assert a.scenario_sha256 == b.scenario_sha256
+            assert a.audits == b.audits
+    assert len({(c.scenario_sha256, c.seed) for c in protocol.cases}) == 8

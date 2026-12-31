@@ -8,26 +8,29 @@ import yaml
 from .attack import load_catalog
 from .bundle import Case, Qualification
 from .coverage import Detections, coverage, navigator
+from .evaluation.models import Oracle, Record
 from .io import digest, safe_path, write_json
 from .scenario import authored_cardinality
 from .storage import verify_capture_qualification
 from .truth import GroundTruth, IntentPredictions, annotate_native_truth, grade_intent
 
 
-def qualified_index(folder: Path, case: Case) -> list[dict]:
+def qualified_observations(folder: Path, case: Case) -> tuple[list[Record], Oracle, list[dict]]:
     from .evaluation.audit import read_records
-    from .evaluation.models import Record
     from .evaluation.native import reconcile_case
 
     stored = json.loads((folder / "private-observation-index.json").read_bytes())["observations"]
     records, hashes = read_records(folder / "bundle")
     raw = json.loads((folder / "bundle/GROUND_TRUTH.json").read_bytes())
-    _, expected = reconcile_case(
-        raw, [Record.model_validate(r) for r in records], case.model_dump(mode="json"), hashes
-    )
+    observations = [Record.model_validate(r) for r in records]
+    oracle, expected = reconcile_case(raw, observations, case.model_dump(mode="json"), hashes)
     if stored != expected:
         raise ValueError("Native observation index differs from source reconciliation")
-    return expected
+    return observations, oracle, expected
+
+
+def qualified_index(folder: Path, case: Case) -> list[dict]:
+    return qualified_observations(folder, case)[2]
 
 
 def capture_reports(run: Path, case: Case, qualification: Qualification) -> None:

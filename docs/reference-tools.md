@@ -37,7 +37,11 @@ uv run --locked scenar replay runs/first --output runs/regraded
 uv run --locked scenar export-public runs/regraded --output exports/investigator
 ```
 
-Output directories must be new. `--family benign_only` on `prepare` selects two
+Output directories must be new. On a shared runner, add
+`--stage-timeout-seconds 1800` to `prepare` to allow up to 30 minutes per backend
+stage. Preparation freezes this limit in the protocol. The default is 300 seconds.
+
+`--family benign_only` on `prepare` selects two
 captures. The full [pack](../packs/investigation-episodes/README.md) contains six
 families, two seeds, three visibility contexts, four reference policies and four
 budgets. `run` records validation, generation, backend quality, native qualification
@@ -84,6 +88,89 @@ views and policies are not independent captures.
 
 This protocol is specific to the reference harness. Dataset consumers use the
 [file export contract](consumer-contract.md), without importing this evaluator.
+
+## Grade investigation decisions
+
+Run the grader on the trusted side. It needs a fully qualified investigation
+bundle. Keep the report outside the sealed directory.
+
+```sh
+uv run --locked scenar grade-investigation runs/first > runs/reference-scores.json
+```
+
+The grader verifies the manifest, qualification records and frozen protocol.
+It reconstructs the candidate feed and action membership from native records
+and checks them against the exported feed and private oracle. For the reference
+policies it checks the planned comparisons, result hashes, budgets and candidate
+IDs before counting the recorded decisions.
+
+Each row in `scenar/investigation-scores/v1` covers one policy, approval context
+and query budget. The full pack gives 48 rows over the same 12 captures. Compare
+rows directly. Adding their counts would count each workflow 48 times.
+`distinct_feeds` counts distinct public file contents. The current pack expects
+eight. The grader rejects different public feed bytes for the same scenario
+hash and seed. Repeated workflows can still share evidence even when their
+file hashes differ.
+
+| Action membership | What to read in each row |
+| --- | --- |
+| `actionable` | `escalate` counts actions sent for review. `clear` counts false clearances. |
+| `benign` | `escalate` counts unnecessary reviews. `clear` counts correct clearances. |
+| `unknown` | These decisions have insufficient truth for either class. |
+
+Any actionable episode requires review. Benign membership requires one or more
+episodes, all benign. Unmatched background stays unknown. `unresolved` means the
+investigator abstained. `missing` means the candidate feed omitted an authored
+action. For action recall, divide actionable escalations by the sum of all four
+actionable counts, including abstentions and missing actions. Leave recall
+undefined if this denominator is zero. Each action counts once even when several
+actions share an escalation. See `reports/summary.json` for episode recall,
+grouping errors and query costs.
+
+### Submit decisions from a public feed
+
+Give the investigator only `exports/investigator`. This example requests review
+for every candidate, a baseline equivalent to the reference `alert_only` policy.
+The outer key is the SHA-256 of the exact JSON file bytes. The inner keys are
+record IDs, scoped to that feed. Identical feeds share one prediction even if
+their private approvals differ.
+
+```sh
+uv run --locked python - <<'PY' > decisions.json
+import hashlib
+import json
+from pathlib import Path
+
+feeds = {}
+for path in Path("exports/investigator").glob("*.json"):
+    raw = path.read_bytes()
+    candidates = json.loads(raw)["candidates"]
+    feeds[hashlib.sha256(raw).hexdigest()] = {
+        candidate["record"]["id"]: "escalate" for candidate in candidates
+    }
+print(json.dumps({"schema": "scenar/investigation-decisions/v1", "feeds": feeds}))
+PY
+```
+
+Return the decisions to the trusted grader. This example uses the regraded
+bundle that produced the export above.
+
+```sh
+uv run --locked scenar grade-investigation runs/regraded \
+  --predictions decisions.json > runs/public-scores.json
+```
+
+Supply exactly one `escalate`, `clear` or `unresolved` decision per candidate,
+including an empty mapping for any empty feed. The report binds the submission
+and manifest by SHA-256. It has one `external` row with `public` context and a
+null budget. The grader cannot verify what an external investigator saw. The
+experiment controller must isolate the investigator and collect its decisions
+before disclosing private truth.
+
+These counts describe review decisions in the selected synthetic workflows.
+They do not estimate malicious intent, production accuracy or performance on
+independent data. Use `grade-intent` for explicit intent predictions with
+separately adjudicated intent labels.
 
 ## C2 structural query
 

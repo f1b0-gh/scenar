@@ -113,12 +113,11 @@ def test_preparation_rejects_existing_directory_without_mutation(tmp_path):
     assert digest(run / "dataset.json") == before
 
 
-def observed_dataset(tmp_path, monkeypatch):
+def observed_dataset(tmp_path, monkeypatch, *, records=None):
     from scenar.datasets import matrix
     from scenar.scenario import ScenarioDocument
     from tests.test_dataset_audit import END, START, expectation, process, write_native
 
-    native = write_native(tmp_path / "native-fixture")
     row = process()
     scenario = {
         "name": "synthetic-workflow",
@@ -156,6 +155,9 @@ def observed_dataset(tmp_path, monkeypatch):
 
     def command(root, *args):
         if args[0] == "generate":
+            native = write_native(
+                tmp_path / "native-fixture", rows=next(records) if records is not None else None
+            )
             out = args[args.index("--output") + 1]
             return [
                 sys.executable,
@@ -294,3 +296,69 @@ def test_qualified_publication_rejects_changed_private_truth(tmp_path, monkeypat
     reseal(run)
     with pytest.raises(ValueError, match="truth"):
         publish_bundle(run, str(tmp_path / "store"))
+
+
+def test_seed_varies_workflow_without_changing_the_paired_rdp_fields(tmp_path):
+    spec = DatasetSpec(
+        variants=["benign", "malicious", "ambiguous"], seeds=[9501, 9502, 9503, 9504]
+    )
+    run = tmp_path / "run"
+    plan = prepare_dataset(spec, run)
+    by_seed = {}
+    for c in plan.cases:
+        doc = json.loads((run / c.scenario).read_bytes())["evidenceforge"]
+        steps = {s["id"]: s for s in doc["storyline"]}
+        rdp = steps["w00-0"]
+        shell = steps["w00-1"]
+        sample = (
+            rdp["actor"],
+            rdp["time"],
+            rdp["events"][0]["source_ip"],
+            shell["events"][0]["command_line"],
+        )
+        assert by_seed.setdefault(c.seed, sample) == sample
+        expected = {e["id"]: e for e in json.loads((run / c.expectations).read_bytes())}
+        assert expected["w00-session"]["fields"]["TargetUserName"] == rdp["actor"]
+        assert expected["w00-session"]["fields"]["IpAddress"] == sample[2]
+    for values in zip(*by_seed.values(), strict=True):
+        assert len(set(values)) > 1
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["seeds: [1]\nseeds: [2]", "visibility: [{mode: complete, mode: lossy, probability: 0.1}]"],
+)
+def test_spec_rejects_duplicate_yaml_keys(tmp_path, text):
+    from scenar.datasets.matrix import read_spec
+
+    path = tmp_path / "spec.yaml"
+    path.write_text(text)
+    with pytest.raises(ValueError, match="Duplicate"):
+        read_spec(path)
+
+
+@pytest.mark.parametrize("quote", ["", "'"])
+def test_spec_rejects_cutoff_precision_that_would_drop_a_windows_tick(tmp_path, quote):
+    from scenar.datasets.matrix import read_spec
+
+    path = tmp_path / "spec.yaml"
+    path.write_text(
+        f"visibility_application: derived\nvisibility_cutoff: {quote}2026-01-01T12:01:00.0000011Z{quote}\n"
+    )
+    with pytest.raises(ValueError, match="precision"):
+        read_spec(path)
+
+
+@pytest.mark.parametrize("flag", ["generated", "eligible", "backend_passed", "native_passed"])
+def test_attempt_flags_require_actual_booleans(flag):
+    from scenar.datasets.matrix import CaseResult
+
+    for value in (0, 1, "false", "true"):
+        with pytest.raises(ValueError):
+            CaseResult.model_validate_json(json.dumps({"id": "case", flag: value}))
+
+
+@pytest.mark.parametrize("start", [42, "42"])
+def test_spec_rejects_implicit_epoch_units(start):
+    with pytest.raises(ValueError):
+        DatasetSpec(start=start)

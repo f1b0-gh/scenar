@@ -84,6 +84,13 @@ def backend_path(value: Path | None = None) -> Path:
     return Path(root).resolve()
 
 
+def backend_environment() -> dict[str, str]:
+    """Keep uv from synchronizing backend packages into the caller's environment."""
+    env = os.environ.copy()
+    env.pop("UV_PROJECT_ENVIRONMENT", None)
+    return env
+
+
 def backend_command(checkout: Path, *args: str) -> list[str]:
     # A project-managed backend environment is independent of Scenar's environment.
     return ["uv", "run", "--locked", "--project", str(checkout), "eforge", *args]

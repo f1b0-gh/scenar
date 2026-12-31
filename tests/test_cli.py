@@ -5,6 +5,34 @@ import sys
 from scenar.cli import main
 
 
+def test_investigation_timeout_is_validated_and_frozen_before_generation(tmp_path):
+    from scenar.backend import inspect_backend
+    from scenar.runner import load_protocol
+    from tests.test_backend import checkout
+
+    backend = checkout(tmp_path / "backend")
+    pin = tmp_path / "pin.json"
+    pin.write_text(inspect_backend(backend).model_dump_json())
+    run = tmp_path / "investigation"
+    args = [
+        "prepare",
+        "investigation-episodes",
+        "--family",
+        "benign_only",
+        "--backend",
+        str(backend),
+        "--pin",
+        str(pin),
+        "--output",
+        str(run),
+        "--stage-timeout-seconds",
+    ]
+    assert main([*args, "0"]) == 2
+    assert not run.exists()
+    assert main([*args, "1800"]) == 0
+    assert load_protocol(run).stage_timeout_seconds == 1800
+
+
 def test_help_exposes_producer_commands_without_a_detect_runtime():
     out = subprocess.run([sys.executable, "-m", "scenar", "--help"], capture_output=True, text=True)
     assert out.returncode == 0

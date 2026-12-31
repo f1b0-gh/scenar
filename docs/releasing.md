@@ -38,11 +38,13 @@ EvidenceForge, a Rust toolchain, a GPU or Docker.
 
 [Core CI](../.github/workflows/ci.yml) runs tests, lint, builds and archive validation
 on hosted runners. It also exercises the installed wheel outside the source tree.
+A separate hosted job generates the LSASS pair with the public pin and checks
+the public RDP fields and generated Nickel contracts.
 No package upload is automated.
 
 Fresh generation requires a checkout matching the [backend pin](evidenceforge-sync.md)
-and a provisioned host. The pin identifies a source snapshot, not a verified
-pristine upstream revision. Record fresh-generation and live S3/RustFS results
+and a provisioned host. The active pin requires a public Git commit and the
+matching source and lockfile digests. Record fresh-generation and live S3/RustFS results
 separately from fixture tests and archive replay. Include exact versions, commands,
 results and skipped checks in release evidence.
 

@@ -3,6 +3,7 @@
 import hashlib
 import itertools
 import json
+import re
 import shutil
 import uuid
 from datetime import datetime, timezone
@@ -10,7 +11,7 @@ from pathlib import Path
 from typing import Callable, Literal, Self
 
 import yaml
-from pydantic import AwareDatetime, Field, StrictInt, model_validator
+from pydantic import AwareDatetime, Field, StrictBool, StrictInt, field_validator, model_validator
 
 from ..attack import Model, load_catalog
 from ..backend import BackendIdentity, active_pin, backend_command, backend_path, check_backend
@@ -55,6 +56,17 @@ class DatasetSpec(Model):
         default_factory=lambda: BackgroundActivity(profile="office", intensity="low")
     )
     stage_timeout_seconds: int = Field(default=300, strict=True, ge=1)
+
+    @field_validator("start", "visibility_cutoff", mode="before")
+    @classmethod
+    def explicit_instant(cls, value):
+        if value is None or isinstance(value, datetime):
+            return value
+        if not isinstance(value, str) or not re.match(r"^\d{4}-\d{2}-\d{2}[Tt ]", value):
+            raise ValueError("Use an ISO timestamp with an explicit timezone")
+        if re.search(r"[.,]\d{6}\d*[1-9]", value):
+            raise ValueError("Dataset timestamps support at most microsecond precision")
+        return value
 
     @model_validator(mode="after")
     def dimensions(self) -> Self:
@@ -132,10 +144,10 @@ class DatasetPlan(Model):
 
 class CaseResult(Model):
     id: str
-    generated: bool = False
-    backend_passed: bool | None = None
-    native_passed: bool = False
-    eligible: bool = False
+    generated: StrictBool = False
+    backend_passed: StrictBool | None = None
+    native_passed: StrictBool = False
+    eligible: StrictBool = False
     error: str | None = None
 
 
@@ -147,6 +159,18 @@ class DatasetProgress(Model):
     completed: int = Field(strict=True, ge=0)
     planned: int = Field(strict=True, ge=1)
     state: Literal["running", "reused", "qualified", "rejected"]
+
+
+class _SpecLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        mapping = super().construct_mapping(node, deep=deep)
+        if len(mapping) != len(node.value):
+            raise ValueError(f"Duplicate dataset key in mapping at line {node.start_mark.line + 1}")
+        return mapping
+
+
+# PyYAML truncates sub-microsecond fractions before the field validator sees them.
+_SpecLoader.add_constructor("tag:yaml.org,2002:timestamp", _SpecLoader.construct_scalar)
 
 
 def read_spec(source: Path) -> DatasetSpec:
@@ -163,7 +187,7 @@ def read_spec(source: Path) -> DatasetSpec:
             raise ValueError(result.stderr.strip())
         raw = json.loads(result.stdout)
     else:
-        raw = yaml.safe_load(source.read_text())
+        raw = yaml.load(source.read_text(), Loader=_SpecLoader)
     return DatasetSpec.model_validate(raw)
 
 
@@ -197,6 +221,7 @@ def prepare_dataset(
             family,
             variant,
             size,
+            seed=seed,
             start=spec.start,
             duration_minutes=spec.duration_minutes,
             routine_cycles=spec.routine_cycles,

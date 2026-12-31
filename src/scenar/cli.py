@@ -11,6 +11,7 @@ from .authoring import build
 from .backend import (
     active_pin,
     backend_command,
+    backend_environment,
     backend_path,
     check_backend,
     compare_backends,
@@ -74,6 +75,12 @@ def parser() -> argparse.ArgumentParser:
     cmd.add_argument("--output", "-o", type=Path, required=True)
     cmd.add_argument("--backend", type=Path)
     cmd.add_argument("--family", action="append")
+    cmd.add_argument(
+        "--stage-timeout-seconds",
+        type=int,
+        default=300,
+        help="Freeze the time limit for each backend stage in the run protocol (default 300)",
+    )
     cmd.add_argument("--catalog", type=Path)
     cmd.add_argument("--ground-truth", type=Path)
     cmd.add_argument("--background", choices=["quiet", "office", "server"])
@@ -97,6 +104,14 @@ def parser() -> argparse.ArgumentParser:
         cmd.add_argument("--ground-truth", type=Path)
         if name == "evaluate":
             cmd.add_argument("--adapter", choices=["reference"], default="reference")
+    cmd = commands.add_parser(
+        "grade-investigation",
+        help="Score investigation decisions by action and approval visibility",
+    )
+    cmd.add_argument("bundle", type=Path)
+    cmd.add_argument(
+        "--predictions", type=Path, help="External decisions keyed by public feed SHA-256"
+    )
     cmd = commands.add_parser(
         "grade-intent",
         help="Grade explicit intent predictions separately from investigation decisions",
@@ -206,7 +221,9 @@ def dispatch(args) -> int:
             check_backend(root, read_pin(args.pin) if args.pin else active_pin())
             write_json(out / "sources/backend.json", inspect_backend(root).model_dump())
             status = subprocess.run(
-                backend_command(root, "validate", str(scenario.resolve())), cwd=root
+                backend_command(root, "validate", str(scenario.resolve())),
+                cwd=root,
+                env=backend_environment(),
             ).returncode
             if status:
                 return status
@@ -217,6 +234,7 @@ def dispatch(args) -> int:
             args.pack,
             args.output,
             backend=args.backend,
+            stage_timeout_seconds=args.stage_timeout_seconds,
             pin=read_pin(args.pin) if args.pin else None,
             catalog_path=args.catalog,
             ground_truth=truth,
@@ -251,6 +269,11 @@ def dispatch(args) -> int:
             )
         )
         return 0 if result.qualified else 1
+    elif args.command == "grade-investigation":
+        from .evaluation.grading import grade_investigation
+
+        report = grade_investigation(args.bundle, args.predictions)
+        print(report.model_dump_json(by_alias=True, indent=2))
     elif args.command == "grade-intent":
         from .analysis_reports import grade_bundle_intent
 

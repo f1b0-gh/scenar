@@ -63,3 +63,58 @@ jobs:
           "$RUNNER_TEMP/scenar-wheel/bin/scenar" --help
           "$RUNNER_TEMP/scenar-wheel/bin/scenar" dataset prepare dataset-small.yaml --output prepared
           "$RUNNER_TEMP/scenar-wheel/bin/scenar" dataset inspect prepared
+
+  native-pair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: backend
+        name: Read the public generation revision
+        run: |
+          revision=$(jq -er '.revision | select(test("^[a-f0-9]{40}$"))' toolchains/evidenceforge.json)
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          repository: Cisco-Talos/EvidenceForge
+          ref: ${{ steps.backend.outputs.revision }}
+          path: backend
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.11.17'
+          python-version: '3.12'
+      - name: Generate, audit and check the public LSASS pair
+        env:
+          SCENAR_EVIDENCEFORGE: ${{ github.workspace }}/backend
+        run: |
+          uv sync --locked
+          uv sync --locked --project "$SCENAR_EVIDENCEFORGE"
+          backend/.venv/bin/python tools/gen_ef_contracts.py > "$RUNNER_TEMP/ef_events.ncl"
+          cmp generated/ef_events.ncl "$RUNNER_TEMP/ef_events.ncl"
+          run="$RUNNER_TEMP/lsass"
+          export_dir="$RUNNER_TEMP/public"
+          uv run --locked scenar dataset prepare examples/dataset-lsass.yaml --output "$run"
+          uv run --locked scenar dataset preflight "$run"
+          uv run --locked scenar dataset run "$run"
+          uv run --locked scenar verify "$run"
+          uv run --locked scenar export-public "$run" --output "$export_dir"
+          uv run --locked python tools/check_paired_export.py "$export_dir" --run "$run"
+      - name: Qualify and grade all six investigation families
+        env:
+          SCENAR_EVIDENCEFORGE: ${{ github.workspace }}/backend
+        run: |
+          run="$RUNNER_TEMP/investigation-check"
+          uv run --locked scenar prepare investigation-episodes --output "$run" \
+            --stage-timeout-seconds 1800
+          uv run --locked scenar run "$run"
+          uv run --locked scenar verify "$run"
+          scores="$RUNNER_TEMP/investigation-scores.json"
+          uv run --locked scenar grade-investigation "$run" > "$scores"
+          jq -e '
+            .captures == 12 and .distinct_feeds == 8
+            and .comparisons == 576 and (.scores | length) == 48
+            and all(.scores[]; .actionable.missing == 0 and .benign.missing == 0)
+          ' "$scores"

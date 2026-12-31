@@ -29,7 +29,9 @@ def write(path: Path, value: Any) -> None:
 def make_case(base: dict[str, Any], family: str, template: dict[str, Any]) -> dict[str, Any]:
     scenario = copy.deepcopy(base)
     scenario.update(
-        name="investigation-" + family.replace("_", "-"),
+        # EvidenceForge seeds background activity from the name. Approval and
+        # episode labels must never influence the generated process population.
+        name="investigation-inventory",
         description="Controlled inventory and archive workflows; commands rendered only.",
     )
     scenario["time_window"]["duration"] = "30m"
@@ -88,7 +90,9 @@ def make_case(base: dict[str, Any], family: str, template: dict[str, Any]) -> di
                         {
                             "type": "process",
                             "process_name": r"C:\Windows\System32\cmd.exe",
-                            "command_line": "cmd.exe /k",
+                            # The Windows session and the storyline scheduler must
+                            # both keep this parent alive until its jobs have exited.
+                            "command_line": r"cmd.exe /k C:\BranchData\Inventory.cmd --keep-alive",
                             "process_ref": parent,
                         }
                     ],

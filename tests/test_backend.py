@@ -92,4 +92,27 @@ def test_default_prepare_rejects_unpinned_backend(tmp_path):
 def test_packaged_active_pin_matches_reviewable_toolchain_pin():
     from scenar.backend import active_pin, read_pin
 
-    assert active_pin() == read_pin(Path(__file__).parents[1] / "toolchains/evidenceforge.json")
+    pin = active_pin()
+    assert pin == read_pin(Path(__file__).parents[1] / "toolchains/evidenceforge.json")
+    assert pin.upstream_verified and pin.revision is not None
+    assert (pin.package_version, pin.behavior_revision) == ("3.2.0", 697)
+
+
+def test_backend_subprocess_cannot_sync_into_scenar_environment(tmp_path, monkeypatch):
+    import os
+    import sys
+
+    from scenar.runner import execute
+
+    override = str(tmp_path / "scenar")
+    monkeypatch.setenv("UV_PROJECT_ENVIRONMENT", override)
+    stage = execute(
+        [sys.executable, "-c", "import os; print(os.getenv('UV_PROJECT_ENVIRONMENT', 'unset'))"],
+        tmp_path,
+        "validate",
+        30,
+        tmp_path,
+    )
+    assert stage.exit == 0
+    assert (tmp_path / "validate.stdout").read_text().strip() == "unset"
+    assert os.environ["UV_PROJECT_ENVIRONMENT"] == override

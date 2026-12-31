@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from . import bench, models, native, pack
-from .audit import read_records, verify
+from .audit import read_logons, read_records, verify
 
 
 def broker_snapshot(
@@ -64,7 +64,8 @@ def _evaluate_capture(
         raise ValueError("Missing or invalid Forge acceptance verdict")
     quality_status = {k: quality[k] for k in ("acceptance_passed", "overall_score", "flags")}
     truth = json.loads((folder / "bundle/GROUND_TRUTH.json").read_text())
-    checks = [verify(truth, records, audit) for audit in case["audits"]]
+    logons = read_logons(folder / "bundle")
+    checks = [verify(truth, records, audit, logons=logons) for audit in case["audits"]]
     errors = [e for check in checks for e in check["errors"]]
     pack.write(
         folder / "eligibility.json",

@@ -1,8 +1,8 @@
 """Deterministic private authoring recipes, independent of detector decisions.
 
-These recipes describe synthetic actions, never execute their command lines. A
-paired source-host intervention is evidence of different provenance, not proof
-of maliciousness. Baseline records without explicit membership remain unknown.
+These recipes describe synthetic actions and never execute their command lines.
+The same workflow can have different private authorization decisions.
+Baseline records without explicit membership remain unknown.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -45,6 +45,7 @@ class _Options(BaseModel):
     family: Family
     variant: Variant
     size: Size
+    seed: int = Field(strict=True, ge=0, le=2**64 - 1)
     start: AwareDatetime
     duration_minutes: int = Field(default=60, strict=True, ge=10, le=10080)
     routine_cycles: int = Field(default=2, strict=True, ge=1, le=100)
@@ -262,27 +263,7 @@ class _Builder:
                     {"kind": kind, "time": self.instant(seconds), "authored_event_id": f"{id}#0"}
                 )
                 if kind == "session":
-                    aid = self.add(
-                        id,
-                        seconds,
-                        {"type": "logon", "logon_type": 3, "source_ip": "10.44.20.10"},
-                        actor="operator02",
-                        host="WS-01",
-                    )
-                    self.expect(
-                        id,
-                        aid,
-                        seconds,
-                        "security",
-                        4624,
-                        {
-                            "TargetUserName": "operator02",
-                            "TargetDomainName": "OFFICE",
-                            "LogonType": "3",
-                            "IpAddress": "10.44.20.10",
-                        },
-                        host="WS-01",
-                    )
+                    self.network_logon(id, seconds, "operator02", "10.44.20.10", host="WS-01")
                 elif kind == "administration":
                     self.process(
                         id, seconds, CMD, "cmd.exe /c systeminfo", actor="operator02", host="WS-01"
@@ -311,22 +292,60 @@ class _Builder:
                         rationale="Authorized unusual performance investigation",
                     )
 
-    def focal(self, block: int, *, malicious: bool, intent: str):
+    def network_logon(self, id: str, seconds: int, actor: str, source: str, *, host="FILE-01"):
+        aid = self.add(
+            id,
+            seconds,
+            {"type": "logon", "logon_type": 3, "source_ip": source},
+            actor=actor,
+            host=host,
+        )
+        self.expect(
+            id,
+            aid,
+            seconds,
+            "security",
+            4624,
+            {
+                "TargetUserName": actor,
+                "TargetDomainName": "OFFICE",
+                "LogonType": "3",
+                "IpAddress": source,
+            },
+            host=host,
+        )
+
+    def focal(self, block: int, *, intent: str):
         total = self.options.duration_minutes * 60
-        base = total // 3 if block == 0 else 2 * total // 3
+        seed = self.options.seed
+        base = (block + 1) * total // 3 + seed % 31
         prefix = f"w{block:02}"
         rationale = {
             "benign": "Authorized maintenance and diagnostics",
             "malicious": "Author-declared unauthorized use of the account and workflow",
             "unknown": "Authorization deliberately withheld; same authored observations as benign control",
         }[intent]
-        provenance = "10.44.20.10" if malicious else "10.44.10.21"
+        # Choose the earlier source independently of the RDP origin and intent.
+        sources = ("10.44.10.21", "10.44.20.10")
+        operators = ("operator01", "operator02")
+        origin = (seed + block) % 2
+        user = (seed // 2 + block) % 2
+        actor = operators[user]
+        provenance = sources[origin]
+        prior_origin = (seed // 8) % len(sources)
+        for index, source in enumerate(sources):
+            self.network_logon(
+                f"{prefix}-context-{index}",
+                base - 120 + 45 * index,
+                actor if index == prior_origin else operators[1 - user],
+                source,
+            )
+        common = {"actor": actor, "intent": intent, "rationale": rationale}
         aid = self.add(
             prefix + "-0",
             base,
             {"type": "rdp_session", "source_ip": provenance},
-            intent=intent,
-            rationale=rationale,
+            **common,
         )
         self.expect(
             prefix + "-session",
@@ -335,21 +354,21 @@ class _Builder:
             "security",
             4624,
             {
-                "TargetUserName": "operator01",
+                "TargetUserName": actor,
                 "TargetDomainName": "OFFICE",
                 "LogonType": "10",
                 "IpAddress": provenance,
             },
         )
         shell = prefix + "-1"
-        self.process(shell, base + 30, CMD, "cmd.exe", intent=intent, rationale=rationale)
+        command = "cmd.exe /d" if seed // 4 % 2 else "cmd.exe"
+        self.process(shell, base + 30, CMD, command, **common)
         self.expectations[-1].relationship = EffectRelationship(
             expectation_id=prefix + "-session",
             field="LogonId",
             target_field="TargetLogonId",
             kind="logon_id",
         )
-        common = {"intent": intent, "rationale": rationale}
         family = self.options.family
         if family == "inventory_archive":
             self.process(
@@ -396,7 +415,7 @@ class _Builder:
                 4698,
                 {
                     "TaskName": r"\Office\Inventory",
-                    "SubjectUserName": "operator01",
+                    "SubjectUserName": actor,
                     "SubjectDomainName": "OFFICE",
                 },
                 relationship=EffectRelationship(
@@ -425,7 +444,7 @@ class _Builder:
                 {
                     "ServiceName": "OfficeInventory",
                     "ServiceFileName": r"C:\Windows\System32\cmd.exe /c dir C:\Records /s",
-                    "SubjectUserName": "operator01",
+                    "SubjectUserName": actor,
                     "SubjectDomainName": "OFFICE",
                 },
                 relationship=EffectRelationship(
@@ -505,20 +524,22 @@ def build_recipe(
     size: Size,
     *,
     start: datetime,
+    seed: int = 0,
     duration_minutes: int = 60,
     routine_cycles: int = 2,
     c2_pattern: C2Pattern = "periodic",
 ) -> Recipe:
     """Build a bounded workload; labels and recipe provenance are private metadata.
 
-    ``ambiguous`` uses the exact benign Forge document, with unknown focal truth.
-    Matching seeds across *different* documents do not promise equal baseline bytes.
+    Matched benign, malicious and ambiguous cases send the same workflow to
+    EvidenceForge. Only the private labels describe authorization.
     ``normal`` contains only explicitly labeled routines plus unindexed Forge baseline.
     """
     options = _Options(
         family=family,
         variant=variant,
         size=size,
+        seed=seed,
         start=start,
         duration_minutes=duration_minutes,
         routine_cycles=routine_cycles,
@@ -526,18 +547,14 @@ def build_recipe(
     )
     builder = _Builder(options)
     builder.scheduled_routines()
-    if variant != "normal":
-        builder.focal(
-            0,
-            malicious=variant == "malicious",
-            intent="unknown"
-            if variant == "ambiguous"
-            else "malicious"
-            if variant == "malicious"
-            else "benign",
-        )
     if variant == "mixed":
-        builder.focal(1, malicious=True, intent="malicious")
+        intents = ["benign", "malicious"]
+        if seed % 3 == 1:
+            intents.reverse()
+        for block, intent in enumerate(intents):
+            builder.focal(block, intent=intent)
+    elif variant != "normal":
+        builder.focal(0, intent="unknown" if variant == "ambiguous" else variant)
     builder.steps.sort(key=lambda step: (int(step["time"][1:-1]), step["id"]))
     scenario = {
         "version": "1.0",
@@ -595,8 +612,12 @@ def build_recipe(
             "users": SIZE_COUNTS[size][1],
             "routines": builder.routines,
             "ambient_intent": "unknown_unindexed",
-            "paired_intervention": "remote_session_source_host",
-            "observation_equivalence": "benign_recipe_only" if variant == "ambiguous" else None,
+            "paired_intervention": "private_authorization"
+            if variant in ("benign", "malicious", "ambiguous")
+            else None,
+            "observation_equivalence": "matched_authorization_controls"
+            if variant in ("benign", "malicious", "ambiguous")
+            else None,
             "limitations": [
                 "Source provenance is not an authorization verdict",
                 "C2 variants model separate connections, not persistent sessions",

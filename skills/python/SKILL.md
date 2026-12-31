@@ -5,6 +5,10 @@ description: Use when implementing or reviewing Scenar's Python CLI, Pydantic mo
 
 # Python development for Scenar
 
+This guide supplements `../skills-dev/skills/python/SKILL.md` with Scenar's
+contracts and verification commands. Resolve the shared path from the Scenar
+repository root.
+
 Scenar is a Python application with typed boundaries and reproducible execution. Use the [documentation index](../../docs/README.md) for current interfaces. Keep work plans, superseded documentation and execution notes in gitignored `.local/`; published documentation describes implemented behavior.
 
 ## Package and execution

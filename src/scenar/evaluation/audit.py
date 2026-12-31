@@ -15,7 +15,40 @@ import json
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+
+from pydantic import AliasPath, AwareDatetime, BaseModel, ConfigDict, Field
+
+
+class RdpLogon(BaseModel):
+    """Fields needed from one EvidenceForge authentication occurrence."""
+
+    model_config = ConfigDict(extra="ignore")
+    intent_id: str = Field(min_length=1)
+    storyline_id: str = Field(min_length=1)
+    time: AwareDatetime
+    host: str = Field(validation_alias=AliasPath("facts", "dst_host", "fqdn"))
+    user: str = Field(validation_alias=AliasPath("facts", "auth", "username"))
+    source_ip: str = Field(validation_alias=AliasPath("facts", "auth", "source_ip"))
+    logon_id: str = Field(validation_alias=AliasPath("facts", "auth", "logon_id"))
+    result: Literal["success"] = Field(validation_alias=AliasPath("facts", "auth", "result"))
+
+
+def read_logons(bundle: Path) -> list[RdpLogon] | None:
+    path = bundle / "GROUND_TRUTH_EVENTS.jsonl"
+    if not path.exists():
+        return None
+    logons = []
+    with path.open() as stream:
+        for line in stream:
+            row = json.loads(line)
+            if (
+                row["kind"] == "logon"
+                and row["section"] == "storyline"
+                and row["facts"]["auth"]["logon_type"] == 10
+            ):
+                logons.append(RdpLogon.model_validate(row))
+    return logons
 
 
 def timestamp(value: str) -> datetime:
@@ -62,7 +95,11 @@ def read_records(bundle: Path) -> tuple[list[dict[str, Any]], dict[str, str]]:
 
 
 def verify(
-    truth: dict[str, Any], records: list[dict[str, Any]], contract: dict[str, Any]
+    truth: dict[str, Any],
+    records: list[dict[str, Any]],
+    contract: dict[str, Any],
+    *,
+    logons: list[RdpLogon] | None = None,
 ) -> dict[str, Any]:
     errors: list[str] = []
     cited: set[str] = set()
@@ -93,6 +130,35 @@ def verify(
         }
     if authored_times != sorted(authored_times) or any(t > cutoff for t in authored_times):
         errors.append("Authored actions are out of order or beyond cutoff")
+    # A connection starts before Windows admits the user. Apply the source
+    # clock tolerance to admission, while keeping legacy captures replayable.
+    admission_time = authored_times[0]
+    expected_session = None
+    if logons is not None or truth.get("schema_version", 0) >= 5:
+        remote = required[0]
+        matches = [
+            entry
+            for entry in logons or []
+            if entry.intent_id == remote.get("intent_id")
+            and entry.storyline_id == remote.get("storyline_id")
+        ]
+        if len(matches) != 1:
+            return {
+                "eligible": False,
+                "errors": ["Missing or ambiguous RDP admission"],
+                "evidence_ids": [],
+            }
+        admission = matches[0]
+        admission_time = admission.time
+        expected_session = session(admission.logon_id)
+        if (
+            admission.host.casefold() != contract["target_host"].casefold()
+            or admission.user.casefold() != contract["actor"].rsplit("\\", 1)[-1].casefold()
+            or address(admission.source_ip) != address(contract["source_ip"])
+            or expected_session <= 0
+            or not authored_times[0] <= admission_time <= authored_times[1]
+        ):
+            errors.append("RDP admission differs from the authored workflow")
     rows = [
         e
         for e in records
@@ -112,7 +178,11 @@ def verify(
         try:
             if (
                 address(d.get("IpAddress", "")) == address(contract["source_ip"])
-                and abs((timestamp(e["time"]) - authored_times[0]).total_seconds()) <= skew
+                and abs((timestamp(e["time"]) - admission_time).total_seconds()) <= skew
+                and (
+                    expected_session is None
+                    or session(d.get("TargetLogonId", "")) == expected_session
+                )
             ):
                 authentications.append(e)
         except ValueError:
@@ -187,7 +257,9 @@ def main() -> None:
     contract = next(c for c in contracts["cases"] if c["case_id"] == args.case_id)
     truth_path = args.bundle / "GROUND_TRUTH.json"
     records, hashes = read_records(args.bundle)
-    result = verify(json.loads(truth_path.read_text()), records, contract)
+    result = verify(
+        json.loads(truth_path.read_text()), records, contract, logons=read_logons(args.bundle)
+    )
     result.update(
         case_id=args.case_id,
         source_hashes=hashes,

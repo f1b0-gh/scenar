@@ -9,11 +9,12 @@ from typing import Literal
 from pydantic import Field
 
 from ..bundle import Model
+from ..generation import GenerationStatus
 from ..io import canonical, digest
 from ..lineage import Cohort, check_partitions
 from ..replay import verify_bundle
 from .audit import collection_window
-from .matrix import _capture_digest, load_dataset
+from .matrix import _capture_digest, _telemetry, load_dataset
 
 
 class CaseLineage(Model):
@@ -55,11 +56,22 @@ def dataset_lineage(run: Path) -> DatasetLineage:
         while day <= last:
             days.append(day.isoformat())
             day += timedelta(days=1)
-        native = run / "private/attempts" / case.id / "private/native"
+        attempt = run / "private/attempts" / case.id
+        native = attempt / "private/native"
         capture = _capture_digest(native) if native.exists() else None
         recorded = next((c for c in manifest.captures if c.id == case.id), None)
         if recorded is None or (capture is not None and recorded.source_sha256 != capture):
             raise ValueError("Dataset capture lineage differs from manifest")
+        if capture is not None:
+            status = GenerationStatus.model_validate_json(
+                (attempt / "reports/generation.json").read_bytes()
+            )
+            if (
+                status.status != "succeeded"
+                or status.backend_passed is not True
+                or not _telemetry(native)
+            ):
+                capture = None
         cases.append(
             CaseLineage(
                 case_id=case.id,

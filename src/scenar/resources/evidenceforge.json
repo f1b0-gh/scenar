@@ -1,10 +1,10 @@
 {
   "upstream": "https://github.com/Cisco-Talos/EvidenceForge",
-  "revision": null,
-  "upstream_verified": false,
-  "source_sha256": "c65869edadc9506f2953506a505a75a05e3920efa51b1037c04edf4c7a16b998",
-  "package_version": "2.1.2",
-  "behavior_revision": 162,
-  "dependency_lock_sha256": "95c7f0f776cb83dab9e37012e5e32e1372521eaab7752b89d3e8a8dd1040318e",
+  "revision": "51a4bef15f9016999a1f38ebd429976e7b7e9686",
+  "upstream_verified": true,
+  "source_sha256": "83da1c9ae295857d3c65516ed9fffc3393aa05f9f0243640656bf7ce640532e8",
+  "package_version": "3.2.0",
+  "behavior_revision": 697,
+  "dependency_lock_sha256": "b5468f1a47489d8daed5ce8b9e8cfa3bd829356541811d3ed0883c118ef6328c",
   "schema_sha256": null
 }

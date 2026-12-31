@@ -14,7 +14,14 @@ from pathlib import Path
 import yaml
 
 from .attack import load_catalog
-from .backend import BackendIdentity, active_pin, backend_command, backend_path, check_backend
+from .backend import (
+    BackendIdentity,
+    active_pin,
+    backend_command,
+    backend_environment,
+    backend_path,
+    check_backend,
+)
 from .background import BackgroundActivity, apply_background
 from .bundle import (
     Artifact,
@@ -48,6 +55,7 @@ def prepare_run(
     *,
     backend: Path | None = None,
     families: tuple[str, ...] = pack.FAMILIES,
+    stage_timeout_seconds: int = 300,
     pin: BackendIdentity | None = None,
     catalog_path: Path | None = None,
     ground_truth: GroundTruth | None = None,
@@ -55,6 +63,8 @@ def prepare_run(
 ) -> RunProtocol:
     if str(pack_name) not in ("investigation-episodes", "packs/investigation-episodes"):
         raise ValueError("Supported generation pack: investigation-episodes")
+    if type(stage_timeout_seconds) is not int or stage_timeout_seconds < 1:
+        raise ValueError("Stage timeout must be a positive integer in seconds")
     if (
         not families
         or len(set(families)) != len(families)
@@ -108,6 +118,7 @@ def prepare_run(
         cases=cases,
         start="2024-05-27T12:00:00Z",
         as_of="2024-05-27T12:15:00Z",
+        stage_timeout_seconds=stage_timeout_seconds,
         sources=freeze_sources(destination),
         catalog_sha256=catalog.sha256,
     )
@@ -150,7 +161,12 @@ def execute(args: list[str], folder: Path, stage: str, timeout: int, cwd: Path) 
         (folder / f"{stage}.stderr").open("wb") as err,
     ):
         with subprocess.Popen(
-            args, cwd=cwd, stdout=out, stderr=err, start_new_session=os.name == "posix"
+            args,
+            cwd=cwd,
+            stdout=out,
+            stderr=err,
+            env=backend_environment(),
+            start_new_session=os.name == "posix",
         ) as process:
             try:
                 code = process.wait(timeout=timeout)

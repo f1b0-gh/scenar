@@ -11,6 +11,7 @@ routine_cycles: 3
 background:
   profile: office
   intensity: low
+visibility_application: derived
 visibility:
   - mode: complete
   - mode: lossy

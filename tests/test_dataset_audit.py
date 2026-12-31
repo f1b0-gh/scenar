@@ -552,3 +552,54 @@ def test_persistence_record_from_another_account_is_not_the_authored_effect(
     report = api().audit_native(write_native(tmp_path, [decoy]), scenario(), [exp])
     assert not report.passed
     assert report.effects[0].status == "missing"
+
+
+@pytest.mark.parametrize(
+    ("request_time", "observed_time", "passed"),
+    [
+        ("30.347319", "35.850092", True),
+        ("30", "30", True),
+        ("30", "29", False),
+        ("10", "25", False),
+        ("36", "39", False),
+    ],
+)
+def test_rdp_authentication_follows_the_emitted_request(
+    tmp_path, request_time, observed_time, passed
+):
+    fields = {
+        "TargetUserName": "operator01",
+        "TargetDomainName": "OFFICE",
+        "LogonType": "10",
+        "IpAddress": "10.0.0.2",
+    }
+    request = {
+        "record_id": "session#0",
+        "storyline_id": "session",
+        "kind": "rdp_session",
+        "system": "FILE-01",
+        "actor": "operator01",
+        "emitted": True,
+        "attributes": {},
+        "time": f"2026-01-01T12:01:{request_time}Z",
+    }
+    logon = process(
+        id="9",
+        source="security",
+        event_id=4624,
+        data=fields,
+        time=f"2026-01-01T12:01:{observed_time}Z",
+    )
+    contract = expectation(
+        id="session",
+        authored_event_id="session#0",
+        source="security",
+        event_id=4624,
+        fields=fields,
+        tolerance_seconds=35,
+    )
+    spec = scenario()
+    spec["storyline"] = [{"id": "session", "events": [{"type": "rdp_session"}]}]
+    report = api().audit_native(write_native(tmp_path, [logon], [request]), spec, [contract])
+    assert not report.errors
+    assert report.passed is passed

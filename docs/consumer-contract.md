@@ -21,6 +21,7 @@ against the capture inventory or reconstructed derived view before copying.
 
 | Source workflow | Public export |
 | --- | --- |
+| [Synthetic Entra and two-agent experiments](cloud-emulation.md#azure-blob-and-entra) | One digest-named JSONL file per distinct observation stream. Case names and policy context stay private. |
 | [AWS STS experiment](cloud-emulation.md#aws-sts-with-floci) | `cloudtrail.jsonl` with selected fields from seven emulator events in API order and a separate simulated `withdrawal.json` marker |
 | [Scaleway IAM experiment](cloud-emulation.md#scaleway-iam-with-mockway) | `iam.jsonl` with paired Mockway key inventories and explicitly simulated grant withdrawal |
 | `scenar dataset` | Windows Security/Sysmon XML and Zeek connection/DNS files, grouped by capture digest or derived-view ID |
@@ -30,7 +31,9 @@ These formats are distinct. Dataset exports retain source telemetry formats;
 Scenar does not convert them to a Detect-specific schema. Generated formats outside
 the export allowlist, including eCAR, stay in the restricted capture.
 
-Derived views preserve source timestamps. Their visibility transformations and
+Complete derived views retain supported XML and Zeek bytes, including incomplete
+connections and DNS rows with unknown RTT. As-of views exclude records whose
+availability cannot be established. Derived views preserve source timestamps. Their visibility transformations and
 availability assumptions are described in [dataset generation](data-generation.md#qualify-a-deliberately-degraded-public-view).
 Missing records do not establish benign activity or the absence of an event.
 

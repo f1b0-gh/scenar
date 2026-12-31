@@ -10,7 +10,6 @@ import yaml
 
 from .attack import load_catalog
 from .bundle import BundleManifest, CaptureResult, RunProtocol
-from .cloud.bundle import CLOUD_PATHS, verify_cloud
 from .io import digest, files, safe_path, write_json
 from .runner import (
     freeze_sources,
@@ -22,6 +21,14 @@ from .runner import (
 )
 from .scenario import AttackSettings, resolve_attack
 from .truth import GroundTruth
+
+# Recognize existing cloud bundles even if their manifest ID was changed.
+CLOUD_PATHS = {
+    "private/cloud.json",
+    "public/iam.jsonl",
+    "public/cloudtrail.jsonl",
+    "public/withdrawal.json",
+}
 
 
 def verify_bundle(root: Path) -> BundleManifest:
@@ -35,6 +42,12 @@ def verify_bundle(root: Path) -> BundleManifest:
         if path.stat().st_size != artifact.size or digest(path) != artifact.sha256:
             raise ValueError(f"Bundle checksum mismatch: {artifact.path}")
     if manifest.bundle_id.startswith("cloud-") or CLOUD_PATHS & expected:
+        try:
+            from scenar_cloud.bundle import verify_cloud
+        except ModuleNotFoundError as exc:
+            if exc.name != "scenar_cloud":
+                raise
+            raise ValueError("Install scenar-cloud to verify cloud bundles") from exc
         verify_cloud(root, manifest)
     return manifest
 

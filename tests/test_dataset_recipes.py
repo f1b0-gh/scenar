@@ -168,3 +168,70 @@ def test_mixed_intent_order_varies_with_seed():
         assert {a, b} == {"benign", "malicious"}
         first.add(a)
     assert first == {"benign", "malicious"}
+
+
+def _workflow(recipe, block=0):
+    steps = {step["id"]: step for step in recipe.document.evidenceforge["storyline"]}
+    prefix = f"w{block:02}"
+    remote = steps[prefix + "-0"]
+    (prior,) = [
+        s
+        for k, s in steps.items()
+        if k.startswith(prefix + "-context-") and s["actor"] == remote["actor"]
+    ]
+    return (
+        prior["events"][0]["source_ip"] != remote["events"][0]["source_ip"],
+        "/d" in steps[prefix + "-1"]["events"][0]["command_line"],
+        int(remote["time"][1:-1]) - int(prior["time"][1:-1]) < 100,
+    )
+
+
+@pytest.mark.parametrize("family", FAMILIES)
+def test_double_workflows_cover_every_intent_order_with_the_same_telemetry(family):
+    from scenar.datasets.matrix import DatasetSpec
+
+    variants = ("benign_benign", "mixed", "mixed_reverse", "malicious_malicious")
+    assert set(variants) <= set(DatasetSpec().variants)
+    first = []
+    for seed in range(9501, 9509):
+        recipes = [build_recipe(family, v, "small", start=START, seed=seed) for v in variants]
+        assert all(r.document.evidenceforge == recipes[0].document.evidenceforge for r in recipes)
+        assert all(r.expectations == recipes[0].expectations for r in recipes)
+        outcomes = [
+            tuple(r.document.ground_truth.labels[f"w{i:02}-0#0"].intent for i in range(2))
+            for r in recipes
+        ]
+        assert set(outcomes) == {
+            (a, b) for a in ("benign", "malicious") for b in ("benign", "malicious")
+        }
+        first.append(outcomes[1][0])
+    assert first.count("malicious") == 4
+
+
+@pytest.mark.parametrize("family", FAMILIES)
+def test_signal_cases_have_no_perfect_single_indicator(family):
+    signals = {}
+    for variant in ("signal_benign", "signal_malicious"):
+        recipes = [
+            build_recipe(family, variant, "medium", start=START, seed=i) for i in range(9501, 9509)
+        ]
+        signals[variant] = [_workflow(r) for r in recipes]
+        for r in recipes:
+            assert r.document.ground_truth.labels["w00-0#0"].intent == variant.split("_")[1]
+        assert all(len(set(column)) == 2 for column in zip(*signals[variant], strict=True))
+    a, b = signals.values()
+    assert all(x != y for x, y in zip(a, b, strict=True))
+    assert sum(sum(row) >= 2 for row in a) == 1
+    assert sum(sum(row) >= 2 for row in b) == 7
+    assert all(sum(c) == 5 for c in zip(*b, strict=True))
+
+
+def test_seed_varies_network_actor_and_focal_commands():
+    recipes = [
+        build_recipe("remote_access", "benign", "medium", start=START, seed=i) for i in range(32)
+    ]
+    scenarios = [recipe.document.evidenceforge for recipe in recipes]
+    assert len({s["environment"]["systems"][0]["ip"] for s in scenarios}) > 3
+    actions = [next(step for step in s["storyline"] if step["id"] == "w00-2") for s in scenarios]
+    assert len({s["actor"] for s in actions}) > 2
+    assert len({s["events"][0]["command_line"] for s in actions}) > 2

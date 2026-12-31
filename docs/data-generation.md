@@ -20,14 +20,21 @@ a service/task does not prove its later execution. A process-access event does n
 prove credentials were extracted. TLS contacts do not prove commands were received.
 Persistent-connection and DNS-tunnel C2 are not claimed by these recipes.
 
-Every family supports `normal`, `benign`, `malicious`, `mixed` and `ambiguous`.
-`normal` contains scheduled routine activity and background only. For a given
-family, environment, seed and configuration, the `benign`, `malicious` and
-`ambiguous` controls send identical scenarios to EvidenceForge. Private labels
-mark the focal workflow as authorized, unauthorized or unknown. A seed can
-change the operator, RDP source, earlier network logons, schedule and shell
-options. Either operator can switch sources or return from the same address.
-`mixed` includes both intent labels and varies their order with the seed.
+### Authorization controls
+
+The default matrix uses eight variants per family, size, seed and treatment.
+`normal` has only routines and background activity. The single-workflow
+`benign`, `malicious` and `ambiguous` cases share the same scenario. Their
+private labels say whether maintenance was authorized, unauthorized or unknown.
+
+The four two-workflow cases also share one scenario per seed. `benign_benign`
+and `malicious_malicious` give both workflows the same intent. For odd seeds,
+`mixed` puts the malicious workflow first and `mixed_reverse` puts it second.
+Even seeds swap those orders. Include **all four** in a custom matrix to
+balance intent at each position even for a single seed. Count and order alone
+cannot identify which workflow was authorized. Three of the four cases contain
+at least one malicious workflow, so state the unit of analysis and class
+frequencies if scoring whole cases.
 
 Use the controls to test whether a detector infers authorization from
 telemetry alone. Score observable behavior against the native effects.
@@ -43,6 +50,47 @@ at most one of the two cases correctly. The optional `--run` argument verifies
 case membership against a private dataset and checks that every public file
 matches byte for byte between both controls. Supply it when two
 cases share a single exported capture. Keep that run directory private.
+
+### Measure observable signals
+
+The [signal example](../examples/dataset-signals.yaml) has two different
+remote-access scenarios for each of eight seeds. Each scenario has a private
+label and three public observations that can support an imperfect prediction.
+
+| Rule | Evidence on FILE-01 |
+| --- | --- |
+| Source changed | The type 10 logon address differs from the last type 3 address for that account. |
+| Recent logon | The same two events are less than 100 seconds apart. |
+| AutoRun disabled | The interactive cmd.exe in the RDP logon session has the `/d` option. |
+
+The authoring schedule sets each indicator in five of eight `signal_malicious`
+and three of eight `signal_benign` cases. At least two indicators occur in seven
+malicious cases and one benign case. A majority vote should therefore get 14 of
+16 right and each single rule 10 of 16 if all observations survive generation.
+The example deliberately includes counterexamples. Its scores measure recovery
+of a designed pattern. They cannot establish accuracy on unseen attacks or
+infer actual permission from a logon.
+
+```sh
+uv run --locked scenar dataset prepare examples/dataset-signals.yaml --output runs/signals
+uv run --locked scenar dataset run runs/signals --backend /path/to/EvidenceForge
+uv run --locked scenar export-public runs/signals --output exports/signals
+uv run --locked python tools/check_paired_export.py exports/signals --signals --run runs/signals
+```
+
+The scorer verifies the private run and export, makes predictions from public
+Security and Sysmon records, then joins the predictions to private cases.
+Keep the run and its case mapping away from the consumer. Use both variants
+and eight consecutive seeds. Scoring one pair would give a misleading result.
+
+### What changes with the seed
+
+The seed selects a network prefix, operator, origin, previous logon source,
+shell switches and action times. It can change the discovery command, archive
+paths, scheduled job, service and beacon destination. The two signal cases
+share the same nuisance settings. Host roles and the focal destination remain
+fixed. The three sizes define topology templates, so a change of subnet alone
+provides limited evidence about generalization to other organizations.
 
 Routine cycles add sessions, administration, backups and unusual legitimate
 diagnostics. Their explicit authored labels remain private. Unindexed baseline
@@ -89,7 +137,7 @@ Unknown or conflicting selectors fail instead of silently changing another sourc
 ## Prepare, inspect and generate
 
 ```sh
-# Five slots, one family/size/seed. No backend generation during prepare.
+# Eight slots, one family/size/seed. No backend generation during prepare.
 uv run --locked scenar dataset prepare examples/dataset-small.yaml --output runs/dataset
 uv run --locked scenar dataset inspect runs/dataset
 uv run --locked scenar dataset run runs/dataset --backend /path/to/EvidenceForge
@@ -102,9 +150,9 @@ uv run --locked scenar dataset schema visibility
 uv run --locked scenar dataset schema expectations
 ```
 
-[dataset-matrix.yaml](../examples/dataset-matrix.yaml) expands to **480 slots**
+[dataset-matrix.yaml](../examples/dataset-matrix.yaml) expands to **768 slots**
 across families, variants, sizes, visibility and four C2 patterns. It uses
-`visibility_application: derived` so all 120 missing-endpoint cases audit
+`visibility_application: derived` so all 192 missing-endpoint cases audit
 the original FILE-01 effects before removing its Windows records. Backend
 loss experiments that suppress required evidence remain diagnostic.
 
@@ -124,7 +172,7 @@ from scenar.datasets.visibility import VisibilitySettings
 
 spec = DatasetSpec(
     families=["remote_access", "persistence"],
-    variants=["benign", "malicious", "mixed"],
+    variants=["benign", "malicious"],
     sizes=["small"],
     seeds=[9501],
     visibility=[VisibilitySettings()],
@@ -149,7 +197,12 @@ Each expected effect is matched to actual Windows Security/Sysmon XML or Zeek
 connection/DNS records with file hashes and native record locators. Process/file,
 process-access and session relationships use native GUIDs/logon IDs. Authored
 identity joins use the backend intent ledger, including reordered output. Beacon
-checks anchor recurring ticks to the actual emitted start time. Missing, ambiguous,
+checks anchor recurring ticks to the actual emitted start time. For RDP, the
+request must fall within the authored schedule tolerance. Target authentication
+(Security 4624 type 10) must follow the emitted request by zero to ten seconds,
+or less if the configured tolerance is smaller. This bound separates negotiation
+time from schedule jitter. The account, host, IP and session links still have to
+match. Missing, ambiguous,
 unsupported and observed outcomes remain distinct.
 
 The audit reconciles declared effects; it does not index every ambient or backend
@@ -237,7 +290,7 @@ visibility:
   - mode: delayed
     delay_us: 60000000
     hosts: [FILE-01]
-# Optional; defaults to each generated scenario's collection-window end:
+# Optional as-of cutoff. Only delayed views default to collection end.
 # visibility_cutoff: "2024-05-27T12:30:00Z"
 ```
 
@@ -247,15 +300,20 @@ supported Windows XML and Zeek connection/DNS records. It does not prove complet
 coverage of ambient activity or change the underlying scenario's collection policy.
 This is a Scenar transformation, separate from Forge's collection-loss simulation.
 
-Loss uses a deterministic seed/file/record draw. Missing endpoints remove Windows
-Security and Sysmon records on the selected hosts. Delay models availability using
-source time plus the exact integer microsecond delay; connection summaries wait
-for their recorded flow duration, and DNS responses wait for their recorded RTT.
-Receipts preserve exact integer nanoseconds, including Windows 100-nanosecond ticks. Records unavailable at the cutoff are
-withheld. Source timestamps are never rewritten. This availability model is an
-explicit assumption, not a measured collector ingestion time. Unknown connection durations or DNS RTTs leave availability explicitly unknown;
-those records are withheld and retained in private receipts. Unsupported timestamps
-and malformed supported records fail closed.
+Without a cutoff, `complete` preserves every supported record and its original
+bytes. Loss and missing-endpoint treatments only remove selected records.
+Retained XML events keep their native namespace prefixes. Loss uses a
+deterministic seed, file and record draw. Missing endpoints remove the Windows
+Security and Sysmon records of the selected hosts.
+
+An explicit `visibility_cutoff` requests an as-of view. Delayed views default to
+the collection-window end. Availability uses source time plus any modeled delay,
+including flow duration for Zeek connections and RTT for DNS responses.
+An unknown duration or RTT leaves availability unknown. Only as-of views
+withhold these records along with those available after the cutoff.
+Version 2 receipts use integer nanoseconds and a nullable cutoff. They describe
+modeled availability and preserve source timestamps. Malformed supported
+records fail validation. Use the original Scenar version for earlier receipts.
 
 The native capture stays private. `reports/visibility/CASE.json` records every
 supported record's identity, source and availability times, inclusion or omission
@@ -283,6 +341,7 @@ Split assignments use this contract:
 ```json
 {
   "schema": "scenar/dataset-splits/v1",
+  "policy": "within_family",
   "assignments": [
     {"run": "runs/development", "case_id": "case-...", "partition": "development", "exposed": true},
     {"run": "runs/holdout", "case_id": "case-...", "partition": "test", "exposed": false}
@@ -293,8 +352,12 @@ Split assignments use this contract:
 Supply every case of every referenced run exactly once, using actual IDs from
 `dataset lineage`. Exposure must be explicitly declared; Scenar cannot establish
 whether a person has already seen a capture. Exposed data cannot be a test holdout.
-The conservative policy rejects shared capture, family, environment **or UTC day**
-across development/test. It does not automatically split a matrix or infer
+Omit `policy` or use `disjoint` to reject any shared capture, family,
+environment or UTC day across partitions. The example uses `within_family`
+to test a family seen during development. It still rejects shared captures,
+environments and UTC days, and also rejects reuse of a seed within the same
+family. Use different dates, environments and seeds for those holdouts.
+Scenar does not automatically partition cases or infer
 statistical independence. Split assignments require successful
 generation, backend acceptance and native telemetry in a supported public format.
 An empty attempt directory cannot establish a capture. Split validation checks

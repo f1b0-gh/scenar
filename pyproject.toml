@@ -22,7 +22,7 @@ build-backend = "hatchling.build"
 # Explicit dataset-producer package boundary; no downstream detector implementation.
 [tool.hatch.build.targets.sdist]
 include = [
-    "/src/scenar", "/tests", "/tools", "/examples", "/lib", "/procedures",
+    "/src/scenar", "/packages/scenar-cloud", "/tests", "/tools", "/examples", "/lib", "/procedures",
     "/generated", "/scenarios", "/packs", "/toolchains", "/docs", "/skills", "/.github",
     "/README.md", "/ARCHITECTURE.md", "/ACKNOWLEDGEMENTS.md", "/CONTRIBUTING.md", "/LICENSE",
     "/AGENTS.md", "/pyproject.toml", "/uv.lock", "/compose.yaml",
@@ -66,6 +66,13 @@ requires-dist = []
 
 [dependency-groups]
 dev = [
+    "scenar-cloud",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
+
+[tool.uv.workspace]
+members = ["packages/scenar-cloud"]
+
+[tool.uv.sources]
+scenar-cloud = { workspace = true }

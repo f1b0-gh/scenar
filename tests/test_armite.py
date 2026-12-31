@@ -1,6 +1,5 @@
 import pytest
-
-from scenar.cloud.armite import classify, verify_write
+from scenar_cloud.armite import classify, verify_write
 
 
 def test_withdrawal_binding_and_late_receipt() -> None:
@@ -24,14 +23,14 @@ def test_reject_authentication_failures_and_hidden_writes() -> None:
 
 
 def test_no_projection_without_binding():
-    from scenar.cloud.azure_export import observations
+    from scenar_cloud.azure_export import observations
 
     with pytest.raises(ValueError):
         observations({"binding": {"exclusive": False}})
 
 
 def test_ingress_barrier_covers_non_blob_calls():
-    from scenar.cloud.armite import ingress_records
+    from scenar_cloud.armite import ingress_records
 
     log = (
         "time=t level=INFO msg=request id=one plane=blob method=PUT path=/reports/daily.csv status=201\n"

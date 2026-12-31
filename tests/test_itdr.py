@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
+from scenar_cloud.itdr import Observation, Scenario, render
 
 from scenar.cli import main
-from scenar.itdr import Observation, Scenario, render
 
 
 def sample() -> dict:

@@ -8,6 +8,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .traces import Traces, write_traces
+
 START = 1800000000
 Text = Annotated[str, Field(pattern=r"^[a-zA-Z0-9._/-]{1,128}$")]
 Table = Literal[
@@ -268,34 +270,57 @@ CONTROLS = {
 }
 
 
-def generate(seed: int, output: Path) -> None:
-    output.mkdir(mode=0o700)
-    for name, rows in baseline(seed).items():
-        folder = output / name
-        folder.mkdir()
+# Only facts observable in the exported system belong in the public view.
+OBSERVATIONS = {
+    "scope",
+    "role",
+    "before",
+    "after",
+    "issuer",
+    "subject",
+    "audience",
+    "version",
+    "configured",
+    "instances",
+    "workflow",
+    "flow",
+    "credential",
+    "workload",
+    "agent_type",
+    "sponsors",
+    "revision",
+    "committed",
+    "managed",
+}
 
-        def write(case: str, items: list[dict], folder: Path = folder) -> None:
-            with (folder / (case + ".jsonl")).open("x") as stream:
-                # A non-triggering inventory observation also anchors empty cutoff windows.
-                anchor = Export(
-                    table="AuditLogs",
-                    OperationName="Inventory snapshot",
-                    TimeGenerated=START,
-                    arrived=START,
-                    Id="snapshot",
-                    ServicePrincipalId="admin",
-                    AgentId=None,
-                    BlueprintId=None,
-                    Target="directory",
-                )
-                stream.write(anchor.model_dump_json(exclude_none=True) + "\n")
-                for item in items:
-                    stream.write(
-                        Export.model_validate(item).model_dump_json(
-                            exclude_none=True, exclude_unset=True
-                        )
-                        + "\n"
-                    )
+
+def generate(seed: int, output: Path) -> None:
+    write_traces(output, "entra", seed)
+
+
+def render(seed: int, traces: Traces) -> None:
+    anchor = Export(
+        table="AuditLogs",
+        OperationName="Inventory snapshot",
+        TimeGenerated=START,
+        arrived=START,
+        Id="snapshot",
+        ServicePrincipalId="admin",
+        AgentId=None,
+        BlueprintId=None,
+        Target="directory",
+    ).model_dump_json(exclude_none=True)
+    for name, rows in baseline(seed).items():
+
+        def write(case: str, items: list[dict], family: str = name) -> None:
+            observations = [anchor]
+            context = []
+            for item in items:
+                row = Export.model_validate(item)
+                context.append({k: v for k, v in row.facts.items() if k not in OBSERVATIONS})
+                row.facts = {k: v for k, v in row.facts.items() if k in OBSERVATIONS}
+                observations.append(row.model_dump_json(exclude_none=True, exclude_unset=True))
+            traces.add(f"{family}/{case}", observations, context)
 
         write("positive", rows)
         key, value = CONTROLS[name]
@@ -323,7 +348,7 @@ def generate(seed: int, output: Path) -> None:
         if name == "self-role-assignment":
             write("approved", [{**rows[0], "facts": {**rows[0]["facts"], "approved": "yes"}}])
         if name == "delegated-to-application":
-            write("ambiguous", [rows[0], {**rows[0], "Id": "ambiguous"}, *rows[1:]])
+            write("ambiguous", [rows[0], {**rows[0], "Id": "second-sign-in"}, *rows[1:]])
             write(
                 "other-workflow",
                 [*rows[:-1], {**rows[-1], "facts": {"workflow": "job-b", "background": "no"}}],

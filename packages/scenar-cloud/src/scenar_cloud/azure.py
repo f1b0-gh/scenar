@@ -301,7 +301,7 @@ def generate(seed: int, output: Path) -> None:
     output.mkdir(mode=0o700)
     lab = Path(os.environ["ITDR_LAB"]).resolve(strict=True)
     wrapper = Path(
-        os.environ.get("SCENAR_TOOLS", str(Path(__file__).resolve().parents[3] / "tools"))
+        os.environ.get("SCENAR_TOOLS", str(Path(__file__).resolve().parents[4] / "tools"))
     )
     command = [
         "bash",

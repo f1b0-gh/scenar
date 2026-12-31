@@ -1,0 +1,18 @@
+[project]
+name = "scenar-cloud"
+version = "0.1.0"
+description = "Optional Scenar cloud experiments and synthetic identity traces"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dependencies = ["scenar==0.1.0", "pydantic>=2.12,<3", "boto3>=1.34"]
+
+[tool.uv.sources]
+scenar = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/scenar_cloud"]

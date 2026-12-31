@@ -81,7 +81,7 @@ def test_real_mockway(tmp_path):
 
 
 def test_verified_export_rejects_resealed_leak(tmp_path, monkeypatch):
-    from scenar.cloud import mockway
+    from scenar_cloud import mockway
 
     monkeypatch.setattr(mockway, "request", IAMServer())
     out = tmp_path / "run"
@@ -146,7 +146,7 @@ class IAMServer:
 
 
 def test_partial_inventory_is_not_proof_of_removal(tmp_path, monkeypatch, capsys):
-    from scenar.cloud import mockway
+    from scenar_cloud import mockway
 
     backend = IAMServer()
 
@@ -165,7 +165,7 @@ def test_partial_inventory_is_not_proof_of_removal(tmp_path, monkeypatch, capsys
 
 
 def test_never_reset_an_existing_iam_environment(tmp_path, monkeypatch):
-    from scenar.cloud import mockway
+    from scenar_cloud import mockway
 
     backend = IAMServer()
     backend.apps["existing"] = {"name": "do not touch"}
@@ -176,7 +176,7 @@ def test_never_reset_an_existing_iam_environment(tmp_path, monkeypatch):
 
 
 def test_missing_policy_readback_prevents_capture(tmp_path, monkeypatch):
-    from scenar.cloud import mockway
+    from scenar_cloud import mockway
 
     backend = IAMServer()
 
@@ -193,7 +193,7 @@ def test_missing_policy_readback_prevents_capture(tmp_path, monkeypatch):
 
 
 def test_capture_records_private_backend_identity_only(tmp_path, monkeypatch):
-    from scenar.cloud import mockway
+    from scenar_cloud import mockway
 
     monkeypatch.setattr(mockway, "request", IAMServer())
     monkeypatch.setenv("SCENAR_MOCKWAY_SHA256", "a" * 64)

@@ -4,6 +4,7 @@ import argparse
 import json
 import subprocess
 import sys
+from importlib.util import find_spec
 from pathlib import Path
 
 from . import __version__, attack_cli
@@ -40,12 +41,10 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=__version__)
     commands = p.add_subparsers(dest="command", required=True)
     attack_cli.add_parser(commands)
-    from .cloud import cli as cloud_cli
+    if find_spec("scenar_cloud") is not None:
+        from scenar_cloud import cli as cloud_cli
 
-    cloud_cli.add_parser(commands)
-    itdr = commands.add_parser("itdr", help="emit synthetic agent and cloud JSONL")
-    itdr.add_argument("scenario", type=Path)
-    itdr.add_argument("--seed", type=int, default=17)
+        cloud_cli.add_parser(commands)
     from .datasets import cli as dataset_cli
 
     dataset_cli.add_parser(commands)
@@ -159,12 +158,8 @@ def parser() -> argparse.ArgumentParser:
 
 
 def dispatch(args) -> int:
-    if args.command == "itdr":
-        from .itdr import dispatch as dispatch_itdr
-
-        return dispatch_itdr(args)
-    if args.command == "cloud":
-        from .cloud.cli import dispatch as dispatch_cloud
+    if args.command in ("cloud", "itdr"):
+        from scenar_cloud.cli import dispatch as dispatch_cloud
 
         return dispatch_cloud(args)
     if args.command == "dataset":

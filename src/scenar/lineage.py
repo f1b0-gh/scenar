@@ -22,9 +22,17 @@ class Cohort(Model):
         return self
 
 
-def check_partitions(cohorts: list[Cohort]) -> None:
+SplitPolicy = Literal["disjoint", "within_family"]
+
+
+def check_partitions(cohorts: list[Cohort], *, policy: SplitPolicy = "disjoint") -> None:
     """Reject leakage along any declared axis; do not infer independence from filenames."""
-    for axis in ("capture", "family", "environment", "time_block"):
+    axes = ["capture", "environment", "time_block"]
+    if policy == "disjoint":
+        axes.append("family")
+    elif policy != "within_family":
+        raise ValueError("Unknown split policy")
+    for axis in axes:
         seen: dict[str, str] = {}
         for cohort in cohorts:
             value = getattr(cohort, axis)

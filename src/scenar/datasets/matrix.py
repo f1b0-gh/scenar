@@ -22,13 +22,9 @@ from ..io import canonical, digest, files, safe_path, write_json
 from ..scenario import ScenarioDocument, authored_cardinality, compile_document
 from ..truth import GroundTruth, annotate_native_truth
 from .audit import NATIVE_FILENAMES, EffectExpectation, audit_native, collection_window
-from .recipes import build_recipe
+from .recipes import VARIANTS, C2Pattern, Family, Size, Variant, build_recipe
 from .visibility import VisibilitySettings, apply_visibility
 
-Family = Literal["inventory_archive", "remote_access", "persistence", "credential_access", "c2"]
-Variant = Literal["normal", "benign", "malicious", "mixed", "ambiguous"]
-Size = Literal["small", "medium", "large"]
-Pattern = Literal["periodic", "burst", "sparse", "rotating"]
 PACKAGE = Path(__file__).parent.parent
 
 
@@ -36,7 +32,7 @@ class DatasetSpec(Model):
     schema_id: Literal["scenar/dataset/v1"] = Field(default="scenar/dataset/v1", alias="schema")
     families: list[Family] = Field(default_factory=lambda: ["inventory_archive"], min_length=1)
     variants: list[Variant] = Field(
-        default_factory=lambda: ["normal", "benign", "malicious", "mixed", "ambiguous"],
+        default_factory=lambda: list(VARIANTS),
         min_length=1,
     )
     sizes: list[Size] = Field(default_factory=lambda: ["small"], min_length=1)
@@ -46,7 +42,7 @@ class DatasetSpec(Model):
     )
     visibility_application: Literal["backend", "derived"] = "backend"
     visibility_cutoff: AwareDatetime | None = None
-    c2_patterns: list[Pattern] = Field(default_factory=lambda: ["periodic"], min_length=1)
+    c2_patterns: list[C2Pattern] = Field(default_factory=lambda: ["periodic"], min_length=1)
     start: AwareDatetime = Field(
         default_factory=lambda: datetime(2024, 5, 27, 12, tzinfo=timezone.utc)
     )
@@ -109,7 +105,7 @@ class DatasetCase(Model):
     size: Size
     seed: int = Field(strict=True, ge=0, le=2**64 - 1)
     visibility_index: int = Field(strict=True, ge=0)
-    c2_pattern: Pattern
+    c2_pattern: C2Pattern
     scenario: str
     expectations: str
 
@@ -306,10 +302,12 @@ def _check_implementation(run: Path) -> None:
         )
 
 
-def _view_cutoff(plan: DatasetPlan, scenario: dict) -> datetime:
+def _view_cutoff(plan: DatasetPlan, scenario: dict, case: DatasetCase) -> datetime | None:
     if plan.spec.visibility_cutoff is not None:
         return plan.spec.visibility_cutoff
-    return collection_window(scenario)[1]
+    if plan.spec.visibility[case.visibility_index].mode == "delayed":
+        return collection_window(scenario)[1]
+    return None
 
 
 def verify_dataset_public(run: Path) -> None:
@@ -329,7 +327,7 @@ def verify_dataset_public(run: Path) -> None:
                     scenario,
                     plan.spec.visibility[case.visibility_index],
                     seed=case.seed,
-                    cutoff=_view_cutoff(plan, scenario),
+                    cutoff=_view_cutoff(plan, scenario, case),
                 )
                 recorded = VisibilityReceipt.model_validate_json(
                     (run / "reports/visibility" / f"{case.id}.json").read_bytes()
@@ -467,7 +465,7 @@ def run_dataset(
                         scenario,
                         plan.spec.visibility[case.visibility_index],
                         seed=case.seed,
-                        cutoff=_view_cutoff(plan, scenario),
+                        cutoff=_view_cutoff(plan, scenario, case),
                     )
                     write_json(
                         run / "reports/visibility" / f"{case.id}.json",

@@ -120,7 +120,7 @@ def test_unexpected_loopback_service_fails_without_capture(tmp_path, capsys):
 def test_reject_broken_or_oversized_trail():
     import gzip
 
-    from scenar.cloud.floci import decode_log
+    from scenar_cloud.floci import decode_log
 
     for raw in [
         b"invalid",
@@ -132,7 +132,7 @@ def test_reject_broken_or_oversized_trail():
 
 
 def test_missing_trail_fails_probe():
-    from scenar.cloud.floci import read_trail
+    from scenar_cloud.floci import read_trail
 
     class NoDelivery:
         def list_objects_v2(self, **kwargs):
@@ -143,7 +143,7 @@ def test_missing_trail_fails_probe():
 
 
 def test_offline_trail_reconciliation():
-    from scenar.cloud.aws import Event, Protocol, ordered_events
+    from scenar_cloud.aws import Event, Protocol, ordered_events
 
     # Sanitized output of the real-server test. Files may arrive out of order.
     snapshot = json.loads((Path(__file__).parent / "fixtures/floci-2.7.0.json").read_bytes())
@@ -165,7 +165,7 @@ def test_offline_trail_reconciliation():
 
 
 def test_invalid_event_timestamp_is_rejected():
-    from scenar.cloud.aws import Event
+    from scenar_cloud.aws import Event
 
     snapshot = json.loads((Path(__file__).parent / "fixtures/floci-2.7.0.json").read_bytes())
     with pytest.raises(ValueError, match="eventTime"):
@@ -174,8 +174,7 @@ def test_invalid_event_timestamp_is_rejected():
 
 def test_empty_sts_credentials_never_become_admin():
     from botocore.session import Session
-
-    from scenar.cloud.floci import _client
+    from scenar_cloud.floci import _client
 
     for bad in [{}, {"AccessKeyId": "", "SecretAccessKey": "", "SessionToken": ""}]:
         with pytest.raises(ValueError):
@@ -184,7 +183,7 @@ def test_empty_sts_credentials_never_become_admin():
 
 @pytest.mark.skipif("SCENAR_TEST_FLOCI_PORT" not in os.environ, reason="isolated Floci required")
 def test_delivery_failure_cleans_up_without_export(tmp_path, monkeypatch):
-    from scenar.cloud import floci
+    from scenar_cloud import floci
 
     def missing(*args, **kwargs):
         raise RuntimeError("Missing test log")
@@ -230,7 +229,7 @@ def test_existing_bucket_survives_preflight(tmp_path, capsys):
 
 @pytest.mark.skipif("SCENAR_TEST_FLOCI_PORT" not in os.environ, reason="isolated Floci required")
 def test_host_dispatch_is_single_use_and_fail_closed(tmp_path):
-    from scenar.cloud.aws import generate
+    from scenar_cloud.aws import generate
 
     port = int(os.environ["SCENAR_TEST_FLOCI_PORT"])
 

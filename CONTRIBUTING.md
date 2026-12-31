@@ -11,8 +11,8 @@ Use Python 3.12+ and uv from the repository root:
 ```sh
 uv sync --locked
 uv run --locked pytest -q
-uv run --locked ruff check src tests tools
-uv run --locked ruff format --check src tests tools
+uv run --locked ruff check src tests tools packages
+uv run --locked ruff format --check src tests tools packages
 uv lock --check
 uv run --locked scenar --help
 ```

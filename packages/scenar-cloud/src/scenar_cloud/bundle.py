@@ -5,14 +5,13 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-from ..bundle import Artifact, BundleManifest
-from ..io import canonical, files
+from scenar.bundle import Artifact, BundleManifest
+from scenar.io import canonical, files
 
 PRIVATE = "private/cloud.json"
 SCW = "public/iam.jsonl"
 TRAIL = "public/cloudtrail.jsonl"
 WITHDRAWAL = "public/withdrawal.json"
-CLOUD_PATHS = {PRIVATE, SCW, TRAIL, WITHDRAWAL}
 
 
 class Record(BaseModel):
@@ -42,6 +41,8 @@ def verify_cloud(root: Path, manifest: BundleManifest) -> None:
         from .scaleway import verify
     elif paths == {TRAIL, WITHDRAWAL, PRIVATE}:
         from .aws import verify
+    elif PRIVATE in paths and all(name == PRIVATE or name.endswith(".jsonl") for name in paths):
+        from .traces import verify
     else:
         raise ValueError("Invalid cloud bundle inventory")
     verify(root)

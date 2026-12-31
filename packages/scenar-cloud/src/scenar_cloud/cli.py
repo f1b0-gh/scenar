@@ -5,6 +5,9 @@ from pathlib import Path
 
 
 def add_parser(commands: argparse._SubParsersAction) -> None:
+    itdr = commands.add_parser("itdr", help="emit synthetic agent and cloud JSONL")
+    itdr.add_argument("scenario", type=Path)
+    itdr.add_argument("--seed", type=int, default=17)
     cloud = commands.add_parser("cloud", help="Run local cloud experiments")
     actions = cloud.add_subparsers(dest="cloud_action", required=True)
     iam = actions.add_parser("scaleway-iam", help="Observe key persistence in isolated Mockway")
@@ -20,6 +23,10 @@ def add_parser(commands: argparse._SubParsersAction) -> None:
 
 
 def dispatch(args: argparse.Namespace) -> int:
+    if args.command == "itdr":
+        from .itdr import dispatch as dispatch_itdr
+
+        return dispatch_itdr(args)
     if args.cloud_action == "agent-itdr":
         from .agent_itdr import generate as agents
 

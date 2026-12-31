@@ -1,0 +1,16 @@
+# Use all eight seeds to preserve the planned signal frequencies.
+schema: scenar/dataset/v1
+families: [remote_access]
+variants: [signal_benign, signal_malicious]
+sizes: [small]
+seeds: [9501, 9502, 9503, 9504, 9505, 9506, 9507, 9508]
+start: '2024-05-27T12:00:00Z'
+duration_minutes: 30
+routine_cycles: 1
+background:
+  profile: quiet
+  intensity: low
+visibility:
+  - mode: complete
+visibility_application: derived
+stage_timeout_seconds: 1800

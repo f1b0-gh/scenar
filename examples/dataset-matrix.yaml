@@ -1,7 +1,7 @@
-# 480 explicit generation slots; prepare/inspect before choosing to run this matrix.
+# 768 explicit generation slots; prepare/inspect before choosing to run this matrix.
 schema: scenar/dataset/v1
 families: [inventory_archive, remote_access, persistence, credential_access, c2]
-variants: [normal, benign, malicious, mixed, ambiguous]
+variants: [normal, benign, malicious, ambiguous, benign_benign, mixed, mixed_reverse, malicious_malicious]
 sizes: [small, medium, large]
 seeds: [9501]
 c2_patterns: [periodic, burst, sparse, rotating]

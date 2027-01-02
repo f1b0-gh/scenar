@@ -143,7 +143,7 @@ def broker(
                 and notice.reference == reference
                 and notice.issued is not None
                 and notice.revoked == notice.issued + 1,
-                "missing TiKV commit",
+                "missing withdrawal commit",
             )
             for row in entries:
                 row["revision"] = notice.issued
@@ -183,7 +183,7 @@ def broker(
             return entries, assignment, commit
         finally:
             if proc.poll() is None:
-                # Let the loopback wrapper stop both servers and remove its disposable CA.
+                # Let the bridge stop its Ledger peers and release the fixture credentials.
                 if proc.stdin is not None:
                     proc.stdin.close()
                 try:
@@ -296,20 +296,47 @@ def exercise(a: Armite, seed: int, workspace: Path, command: list[str]) -> dict:
     }
 
 
-def generate(seed: int, output: Path) -> None:
-    require(0 <= seed < 2**63, "invalid seed")
-    output.mkdir(mode=0o700)
+def bridge_command() -> list[str]:
+    retired = {
+        "TIKV_SERVER",
+        "PD_SERVER",
+        "GNAP_TEST_TIKV",
+        "GNAP_TIKV_CONFIG",
+        "LO_TIKV_CONFIG",
+    }
+    require(
+        "ITDR_RESERVATION_LEDGER" not in os.environ,
+        "leave the reservation worker separate from the Blob lab",
+    )
+    require(not retired.intersection(os.environ), "remove retired TiKV settings from the lab")
+    node = os.environ.get("LO_LEDGER_NODE")
+    if not node:
+        raise ValueError("set LO_LEDGER_NODE to the Ledger node executable")
+    executable = Path(node).resolve()
+    require(executable.is_file() and os.access(executable, os.X_OK), "invalid LO_LEDGER_NODE")
     lab = Path(os.environ["ITDR_LAB"]).resolve(strict=True)
+    launcher = lab / "with-ledger.sh"
+    require(launcher.is_file(), "the ITDR lab needs with-ledger.sh")
     wrapper = Path(
         os.environ.get("SCENAR_TOOLS", str(Path(__file__).resolve().parents[4] / "tools"))
     )
-    command = [
+    # Hosted loopback isolation clears the environment before launching the child.
+    return [
         "bash",
         str(wrapper / "with-loopback.sh"),
+        "env",
+        f"LO_LEDGER_NODE={executable}",
+        "ITDR_ARMITE_TEST=1",
         "bash",
-        str(lab / "with-tikv.sh"),
+        str(launcher),
         os.environ["ITDR_BRIDGE"],
     ]
+
+
+def generate(seed: int, output: Path) -> None:
+    require(0 <= seed < 2**63, "invalid seed")
+    command = bridge_command()
+    output.mkdir(mode=0o700)
     results = []
     for index in range(2):
         with tempfile.TemporaryDirectory(prefix="scenar-azure-") as tmp, isolated() as emulator:

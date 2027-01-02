@@ -14,7 +14,7 @@ uv pip install dist/*.whl
 Scenar can test an AWS role session against S3 in [Floci](#aws-sts-with-floci)
 or compare Scaleway IAM key inventories in [Mockway](#scaleway-iam-with-mockway).
 Both experiments use a simulated grant withdrawal. Neither connects to a real
-cloud, Ladyness, GNAP or TiKV. They run independently of EvidenceForge and
+cloud, Ladyness, GNAP or LO Ledger. They run independently of EvidenceForge and
 produce experimental bundles. Keep the bundle private and pass only the
 verified public export to downstream consumers.
 
@@ -54,13 +54,13 @@ To generate the separate two-agent investigation, use a new output directory.
 
 The 41 cases include a shared blueprint, two inventory bindings, an administrator, a broker refusal and independent recorder, a direct Blob write and an earlier Graph request. Agent state and individual risk detections have separate revision histories. Seed 17 reproduces the shuffled delivery order. Expected results live in the separate rule catalog. These synthetic collector observations require no credentials.
 
-The optional Blob experiment requires a separately provisioned Ladyness and GNAP lab. Set `ITDR_LAB` to the lab directory containing `with-tikv.sh`, and `ITDR_BRIDGE` to the Azure bridge executable. Use an isolated Linux Docker host with user namespaces enabled. Preload the Armite image pinned in `packages/scenar-cloud/src/scenar_cloud/armite.py`. Point `TIKV_SERVER` and `PD_SERVER` at the local TiKV and PD executables. For an installed wheel, set `SCENAR_TOOLS` to this checkout's tools directory.
+The optional Blob experiment requires a separately provisioned Ladyness and GNAP lab. Set `ITDR_LAB` to the lab directory containing `with-ledger.sh`, and `ITDR_BRIDGE` to the Azure bridge executable. Use an isolated Linux Docker host with user namespaces enabled. Preload the Armite image pinned in `packages/scenar-cloud/src/scenar_cloud/armite.py`. Set `LO_LEDGER_NODE` to the matching executable for the disposable Ledger group. Remove `TIKV_SERVER`, `PD_SERVER`, `GNAP_TEST_TIKV` and `LO_TIKV_CONFIG` from the lab environment. Leave `ITDR_RESERVATION_LEDGER` unset to keep the bridge separate from the reservation worker. Even an empty retired setting stops the run before the emulator starts. For an installed wheel, set `SCENAR_TOOLS` to this checkout's tools directory.
 
 ```sh
 .venv/bin/scenar cloud azure-blob --seed 17 --output .local/azure-blob
 ```
 
-Each of the two runs uses a fresh networkless Armite instance with bundled Azurite. A trusted controller uses HTTPS with the local CA through Docker exec. Only the controller has storage credentials. The Ladyness transport and GNAP service run in a separate loopback namespace with disposable mTLS TiKV state. The broker sees the principal, target and server request receipts. It cannot reach the administrator or backend.
+Each of the two runs uses a fresh networkless Armite instance with bundled Azurite. A trusted controller uses HTTPS with the local CA through Docker exec. Only the controller has storage credentials. The Ladyness transport and GNAP service run in a separate loopback namespace with a fresh LO Ledger authority over authenticated QUIC. The broker sees the principal, target and server request receipts. It cannot reach the administrator or backend.
 
 The private run records contain redacted role snapshots, ingress IDs, caller and beneficiary IDs, GNAP revisions, dispatch and receipt times, and independent digest and ETag observations. The matrix, late, unbound and removed JSONL files contain controller projections. They use ranked instants for deterministic replay within a verified two-minute physical interval. The raw monotonic times stay in the private record. Ingress proves request arrival and status. Caller identity comes from the test controller's credential binding. A failed setup, unknown denial, altered object on denial or missing ingress record invalidates the run. The controller never sends requests to a live Azure tenant.
 
@@ -220,7 +220,7 @@ key stays in each inventory until teardown.
 
 The experiment answers whether a credential record survived a withdrawal.
 Mockway accepts dummy authentication. A surviving key does not establish that
-a resource would accept it. This command makes no GNAP, TiKV, S3, RustFS or
+a resource would accept it. This command makes no GNAP, LO Ledger, S3, RustFS or
 real Scaleway calls. It produces Scenar observations, with no native Audit
 Trail claims and no detector verdicts.
 

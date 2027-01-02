@@ -301,6 +301,7 @@ def bridge_command() -> list[str]:
         "TIKV_SERVER",
         "PD_SERVER",
         "GNAP_TEST_TIKV",
+        "GNAP_TIKV_CONFIG",
         "LO_TIKV_CONFIG",
     }
     require(

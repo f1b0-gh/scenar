@@ -6,7 +6,14 @@ from scenar_cloud import azure
 
 @pytest.mark.parametrize(
     "name",
-    ["PD_SERVER", "TIKV_SERVER", "GNAP_TEST_TIKV", "LO_TIKV_CONFIG", "ITDR_RESERVATION_LEDGER"],
+    [
+        "PD_SERVER",
+        "TIKV_SERVER",
+        "GNAP_TEST_TIKV",
+        "GNAP_TIKV_CONFIG",
+        "LO_TIKV_CONFIG",
+        "ITDR_RESERVATION_LEDGER",
+    ],
 )
 def test_retired_settings_stop_before_launch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
@@ -27,6 +34,7 @@ def test_blob_lab_requires_the_ledger_launcher(
         "PD_SERVER",
         "TIKV_SERVER",
         "GNAP_TEST_TIKV",
+        "GNAP_TIKV_CONFIG",
         "LO_TIKV_CONFIG",
         "ITDR_RESERVATION_LEDGER",
     ):
